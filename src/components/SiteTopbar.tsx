@@ -20,6 +20,9 @@ export function SiteTopbar({ end }: SiteTopbarProps) {
         </Link>
         <div className="site-topbar__end">
           {end}
+          <Link href="/coach" className="site-topbar__portal">
+            Portal
+          </Link>
           <LocaleToggle />
           <ThemeToggle />
         </div>

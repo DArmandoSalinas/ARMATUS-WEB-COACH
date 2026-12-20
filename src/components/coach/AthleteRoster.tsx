@@ -1,0 +1,117 @@
+"use client";
+
+import Link from "next/link";
+import { useLocale } from "@/components/LocaleToggle";
+import { displayShared, injuryListLabel } from "@/lib/coachPortalConsent";
+import { portalTx } from "@/lib/coachPortalCopy";
+import type { LinkedAthlete } from "@/lib/coachPortalTypes";
+
+function formatPct(value: number): string {
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+}
+
+function lastWorkoutLabel(
+  athlete: LinkedAthlete,
+  locale: "es" | "en",
+): string {
+  if (athlete.last_workout === null && athlete.consent.logs === false) {
+    return displayShared(null, locale);
+  }
+  if (!athlete.last_workout) return portalTx(locale, "noWorkout");
+  const w = athlete.last_workout;
+  const volume =
+    typeof w.total_volume_kg === "number"
+      ? ` · ${Math.round(w.total_volume_kg)} kg`
+      : "";
+  return `${w.date} · ${w.muscle_groups || "—"}${volume}`;
+}
+
+function readinessLabel(athlete: LinkedAthlete, locale: "es" | "en"): string {
+  if (athlete.readiness === null) return displayShared(null, locale);
+  const checkin = athlete.readiness.last_checkin;
+  if (checkin?.readiness) return checkin.readiness;
+  const sleep = checkin?.sleep_hours ?? athlete.readiness.sleep_hours;
+  const stress = athlete.readiness.stress_level;
+  const bits = [
+    sleep != null ? `${sleep}h` : null,
+    stress || null,
+  ].filter(Boolean);
+  return bits.join(" · ") || "—";
+}
+
+export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
+  const locale = useLocale();
+
+  if (athletes.length === 0) {
+    return <p className="coach-empty">{portalTx(locale, "rosterEmpty")}</p>;
+  }
+
+  return (
+    <div className="coach-roster">
+      {athletes.map((athlete) => {
+        const injuryOn = athlete.injury_flag === true;
+        return (
+          <article key={athlete.athlete_id} className="coach-card">
+            <div className="coach-card__head">
+              <div>
+                <h2 className="coach-card__name">
+                  {athlete.name?.trim() || `Athlete ${athlete.athlete_id}`}
+                </h2>
+                <p className="coach-card__goal">
+                  {athlete.goal?.trim() || portalTx(locale, "noGoal")}
+                </p>
+              </div>
+              {athlete.injury_flag === null ? (
+                <span className="coach-pill coach-pill--muted">
+                  {displayShared(null, locale)}
+                </span>
+              ) : injuryOn ? (
+                <span className="coach-pill coach-pill--alert">
+                  {portalTx(locale, "injuryAlert")}
+                </span>
+              ) : (
+                <span className="coach-pill">{portalTx(locale, "noInjury")}</span>
+              )}
+            </div>
+
+            <dl className="coach-metrics">
+              <div>
+                <dt>{portalTx(locale, "adherence7")}</dt>
+                <dd className="tabular-nums">
+                  {displayShared(athlete.adherence_7d_pct, locale, formatPct)}
+                </dd>
+              </div>
+              <div>
+                <dt>{portalTx(locale, "sessions7")}</dt>
+                <dd className="tabular-nums">
+                  {displayShared(athlete.sessions_7d, locale)}
+                </dd>
+              </div>
+              <div>
+                <dt>{portalTx(locale, "lastWorkout")}</dt>
+                <dd>{lastWorkoutLabel(athlete, locale)}</dd>
+              </div>
+              <div>
+                <dt>{portalTx(locale, "readiness")}</dt>
+                <dd>{readinessLabel(athlete, locale)}</dd>
+              </div>
+            </dl>
+
+            {athlete.injury_flag ? (
+              <p className="coach-card__injury">
+                {injuryListLabel(athlete.injuries, locale)}
+              </p>
+            ) : null}
+
+            <Link
+              href={`/coach/${athlete.athlete_id}`}
+              className="btn btn--soft coach-card__open"
+            >
+              {portalTx(locale, "openAthlete")}
+            </Link>
+          </article>
+        );
+      })}
+    </div>
+  );
+}

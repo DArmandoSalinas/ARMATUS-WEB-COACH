@@ -52,6 +52,7 @@ const es = {
   homeLead:
     "El coach llena la ficha, genera la rutina, ajusta o pide cambios, y entrega PDF, WhatsApp o un link de lectura para el atleta.",
   ctaCreate: "Crear rutina",
+  ctaPortal: "Portal de coaches",
   lastRoutineQuiet: "Última rutina de este navegador",
   flow: "Flujo",
   flow1t: "Ficha",
@@ -307,6 +308,7 @@ const en: { [K in keyof typeof es]: string } = {
   homeLead:
     "The coach fills the card, generates the session, edits or asks for changes, and delivers a PDF, WhatsApp card, or a reading link for the athlete.",
   ctaCreate: "Create session",
+  ctaPortal: "Coach portal",
   lastRoutineQuiet: "Last session in this browser",
   flow: "Flow",
   flow1t: "Card",

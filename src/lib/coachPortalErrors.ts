@@ -1,0 +1,132 @@
+import type { Locale } from "./i18n";
+
+export type PortalErrorKind =
+  | "auth"
+  | "credentials"
+  | "register"
+  | "self_link"
+  | "invalid_code"
+  | "already_linked"
+  | "rate_limit"
+  | "plan_consent"
+  | "not_linked"
+  | "validation"
+  | "unavailable"
+  | "network"
+  | "unknown";
+
+export class CoachPortalError extends Error {
+  status: number;
+  kind: PortalErrorKind;
+  detail: string;
+
+  constructor(status: number, kind: PortalErrorKind, detail: string) {
+    super(detail);
+    this.name = "CoachPortalError";
+    this.status = status;
+    this.kind = kind;
+    this.detail = detail;
+  }
+}
+
+export function extractApiDetail(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  const detail = (data as { detail?: unknown; error?: unknown }).detail
+    ?? (data as { error?: unknown }).error;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (item && typeof item === "object" && "msg" in item) {
+          return String((item as { msg: unknown }).msg);
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (detail && typeof detail === "object" && "msg" in detail) {
+    return String((detail as { msg: unknown }).msg);
+  }
+  return "";
+}
+
+export function classifyPortalError(
+  status: number,
+  detail: string,
+  path: string,
+): PortalErrorKind {
+  const text = detail.toLowerCase();
+  if (status === 401) {
+    return path.includes("/auth/") ? "credentials" : "auth";
+  }
+  if (status === 429) return "rate_limit";
+  if (status === 409) return "already_linked";
+  if (status === 403) return "plan_consent";
+  if (status === 404) {
+    if (path.includes("/link")) return "invalid_code";
+    if (path.includes("/athletes/")) return "not_linked";
+    return "unavailable";
+  }
+  if (status === 400) {
+    if (text.includes("own invite") || text.includes("yourself")) return "self_link";
+    if (path.includes("/auth/register")) return "register";
+    if (path.includes("/link")) return "invalid_code";
+    return "validation";
+  }
+  if (status === 422) return "validation";
+  if (status >= 500) return "unavailable";
+  return "unknown";
+}
+
+const MESSAGES: Record<Locale, Record<PortalErrorKind, string>> = {
+  es: {
+    auth: "La sesión expiró. Vuelve a entrar.",
+    credentials: "Email o contraseña incorrectos.",
+    register: "No se pudo crear la cuenta. Revisa el email y usa al menos 10 caracteres, con letra y número.",
+    self_link: "No puedes vincular tu propio código de invitación.",
+    invalid_code: "Ese código no es válido o ya expiró. Pide al atleta uno nuevo.",
+    already_linked: "Este atleta ya está vinculado a un coach. Debe desconectarse primero.",
+    rate_limit: "Demasiados intentos. Espera un momento y vuelve a probar.",
+    plan_consent: "El atleta no compartió el plan. No se puede asignar un entrenamiento.",
+    not_linked: "Ese atleta no está vinculado a tu cuenta.",
+    validation: "Revisa los datos e inténtalo de nuevo.",
+    unavailable: "El portal de coaches no está disponible ahora. Inténtalo en un momento.",
+    network: "No hay conexión con ARMATUS. Revisa la red e inténtalo de nuevo.",
+    unknown: "Algo falló. Inténtalo de nuevo.",
+  },
+  en: {
+    auth: "Your session expired. Sign in again.",
+    credentials: "Invalid email or password.",
+    register: "Could not create the account. Check the email and use at least 10 characters with a letter and a number.",
+    self_link: "You cannot link your own invite code.",
+    invalid_code: "That code is invalid or expired. Ask the athlete for a new one.",
+    already_linked: "This athlete is already linked to a coach. They must disconnect first.",
+    rate_limit: "Too many attempts. Wait a moment and try again.",
+    plan_consent: "The athlete has not shared plan access. A workout cannot be assigned.",
+    not_linked: "That athlete is not linked to your account.",
+    validation: "Check the details and try again.",
+    unavailable: "The coach portal is unavailable right now. Try again shortly.",
+    network: "Could not reach ARMATUS. Check the connection and try again.",
+    unknown: "Something failed. Try again.",
+  },
+};
+
+export function portalErrorMessage(
+  locale: Locale,
+  error: unknown,
+): string {
+  if (error instanceof CoachPortalError) {
+    if (error.kind === "register" && error.detail) {
+      const detail = error.detail.toLowerCase();
+      if (detail.includes("already registered")) {
+        return locale === "en"
+          ? "That email is already registered. Sign in instead."
+          : "Ese email ya está registrado. Entra con tu cuenta.";
+      }
+    }
+    return MESSAGES[locale][error.kind];
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return MESSAGES[locale].unknown;
+}

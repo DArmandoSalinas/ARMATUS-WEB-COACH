@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createCoachPortalClient } from "./coachPortalClient";
+import { CoachPortalError } from "./coachPortalErrors";
+import {
+  buildWeeklyPlanPayload,
+  buildWorkoutPayload,
+  normalizeInviteCode,
+} from "./coachPortalPlan";
+import { displayShared, privateLabel } from "./coachPortalConsent";
+import { portalPathAllowed } from "./coachPortalProxy";
+import { armatusApiBaseUrl, DEFAULT_ARMATUS_API_URL } from "./armatusApi";
+
+type Call = { url: string; init?: RequestInit };
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("coach portal client", () => {
+  it("logs in through the same-origin proxy and stores no password", async () => {
+    const calls: Call[] = [];
+    const client = createCoachPortalClient({
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonResponse(200, {
+          access_token: "jwt-1",
+          token_type: "bearer",
+        });
+      },
+    });
+    const result = await client.login("coach@example.com", "Secret1234");
+    assert.equal(result.access_token, "jwt-1");
+    assert.equal(calls[0]?.url, "/api/portal/auth/login");
+    assert.equal(calls[0]?.init?.method, "POST");
+    const headers = new Headers(calls[0]?.init?.headers);
+    assert.equal(headers.get("Authorization"), null);
+  });
+
+  it("sends the bearer token and normalizes invite codes", async () => {
+    const calls: Call[] = [];
+    const client = createCoachPortalClient({
+      getToken: () => "jwt-coach",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonResponse(200, {
+          linked: true,
+          athlete_id: 44,
+          athlete: { athlete_id: 44, name: "Luis" },
+        });
+      },
+    });
+    await client.linkAthlete(" k7m2pq ");
+    const headers = new Headers(calls[0]?.init?.headers);
+    assert.equal(headers.get("Authorization"), "Bearer jwt-coach");
+    assert.equal(calls[0]?.url, "/api/portal/api/coach-portal/link");
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
+      invite_code: "K7M2PQ",
+    });
+  });
+
+  it("maps link error statuses to crisp kinds", async () => {
+    const cases: Array<[number, string, string]> = [
+      [400, "You cannot link to your own invite code.", "self_link"],
+      [404, "Invite code is invalid or expired.", "invalid_code"],
+      [409, "This athlete is already linked to a coach.", "already_linked"],
+      [429, "Too many link attempts. Please try again later.", "rate_limit"],
+    ];
+    for (const [status, detail, kind] of cases) {
+      const client = createCoachPortalClient({
+        getToken: () => "jwt",
+        fetchImpl: async () => jsonResponse(status, { detail }),
+      });
+      await assert.rejects(
+        () => client.linkAthlete("K7M2PQ"),
+        (err: unknown) => {
+          assert.ok(err instanceof CoachPortalError);
+          assert.equal(err.status, status);
+          assert.equal(err.kind, kind);
+          return true;
+        },
+      );
+    }
+  });
+
+  it("posts workout and weekly plan assignment payloads", async () => {
+    const bodies: unknown[] = [];
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse(200, {
+          kind: "workout",
+          assignment_id: 9,
+          notes: "",
+        });
+      },
+    });
+
+    const workout = buildWorkoutPayload({
+      title: "Hinge day",
+      focus: "Posterior chain",
+      notes: "RDL first, no conventional deadlift.",
+      scheduled_date: "2026-12-21",
+      exercises: [{ name: "RDL", sets: 3, reps: "6" }],
+    });
+    await client.assignPlan(44, workout);
+    assert.deepEqual(bodies[0], {
+      kind: "workout",
+      title: "Hinge day",
+      focus: "Posterior chain",
+      notes: "RDL first, no conventional deadlift.",
+      scheduled_date: "2026-12-21",
+      workout: { title: "Hinge day", main: [{ name: "RDL", sets: 3, reps: "6" }] },
+    });
+
+    const week = buildWeeklyPlanPayload({
+      notes: "Hinge emphasis on Friday.",
+      days: [
+        { day: "Monday", type: "Training", focus: "Push — chest", muscles: "Chest" },
+        { day: "Tuesday", type: "Training", focus: "Pull — back", muscles: "Back" },
+        { day: "Wednesday", type: "Training", focus: "Legs — squat", muscles: "Quads" },
+        { day: "Thursday", type: "Rest", focus: "Rest", muscles: "" },
+        { day: "Friday", type: "Training", focus: "Hinge — RDL", muscles: "Hamstrings" },
+        { day: "Saturday", type: "Training", focus: "Upper — accessories", muscles: "Arms" },
+        { day: "Sunday", type: "Rest", focus: "Rest", muscles: "" },
+      ],
+    });
+    await client.assignPlan(44, week);
+    const posted = bodies[1] as { kind: string; plan_text: string; notes: string };
+    assert.equal(posted.kind, "weekly_plan");
+    assert.equal(posted.notes, "Hinge emphasis on Friday.");
+    assert.match(posted.plan_text, /```schedule/);
+    assert.match(posted.plan_text, /"Monday"/);
+    assert.match(posted.plan_text, /"Friday"/);
+  });
+
+  it("requests the selected report window", async () => {
+    const calls: Call[] = [];
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: async (url) => {
+        calls.push({ url });
+        return jsonResponse(200, { window_days: 90, adherence: null });
+      },
+    });
+    const report = await client.report(44, 90);
+    assert.equal(calls[0]?.url, "/api/portal/api/coach-portal/athletes/44/report?days=90");
+    assert.equal(report.adherence, null);
+  });
+});
+
+describe("consent-null handling", () => {
+  it("renders private copy when the athlete hid a field", () => {
+    assert.equal(displayShared(null, "en"), privateLabel("en"));
+    assert.equal(
+      displayShared(null, "es"),
+      "Privado / No compartido por el atleta",
+    );
+    assert.equal(displayShared(75, "en", (n) => `${n}%`), "75%");
+  });
+});
+
+describe("invite + proxy helpers", () => {
+  it("uppercases and trims invite codes", () => {
+    assert.equal(normalizeInviteCode(" k7-m2 pq "), "K7M2PQ");
+  });
+
+  it("allowlists only coach portal routes", () => {
+    assert.equal(portalPathAllowed("POST", "auth/login"), true);
+    assert.equal(portalPathAllowed("GET", "api/coach-portal/athletes/44/report"), true);
+    assert.equal(portalPathAllowed("DELETE", "api/coach-portal/athletes/44"), true);
+    assert.equal(portalPathAllowed("GET", "auth/export"), false);
+    assert.equal(portalPathAllowed("POST", "plan/generate"), false);
+  });
+
+  it("defaults the API origin and honors env overrides", () => {
+    assert.equal(armatusApiBaseUrl({}), DEFAULT_ARMATUS_API_URL);
+    assert.equal(
+      armatusApiBaseUrl({ ARMATUS_API_URL: "https://example.test/" }),
+      "https://example.test",
+    );
+    assert.equal(
+      armatusApiBaseUrl({
+        NEXT_PUBLIC_ARMATUS_API_URL: "https://public.example.test",
+      }),
+      "https://public.example.test",
+    );
+  });
+});
