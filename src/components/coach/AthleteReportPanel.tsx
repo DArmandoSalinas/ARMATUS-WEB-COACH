@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import {
   displayShared,
@@ -7,7 +8,21 @@ import {
   privateLabel,
 } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
-import type { AthleteReport, ReportWindow } from "@/lib/coachPortalTypes";
+import { formatOverloadPhase } from "@/lib/coachPortalPhase";
+import {
+  exerciseStatusCopyKey,
+  formatLoad,
+  normalizePrescribedVsActual,
+  sessionLogId,
+  sessionStatusCopyKey,
+} from "@/lib/coachPortalReport";
+import type {
+  AthleteReport,
+  CoachNoteResponse,
+  PvaSession,
+  ReportWindow,
+} from "@/lib/coachPortalTypes";
+import { CoachNoteComposer } from "./CoachNoteComposer";
 
 const WINDOWS: ReportWindow[] = [7, 30, 90];
 
@@ -17,18 +32,153 @@ function trendLabel(trend: string, locale: "es" | "en"): string {
   return portalTx(locale, "trendFlat");
 }
 
+function statusClass(status: string): string {
+  if (status === "hit" || status === "completed") return "coach-pill coach-pill--hit";
+  if (status === "exceeded") return "coach-pill coach-pill--exceeded";
+  if (status === "under" || status === "partial") return "coach-pill coach-pill--under";
+  if (status === "skipped" || status === "missed") return "coach-pill coach-pill--skipped";
+  return "coach-pill coach-pill--muted";
+}
+
+function AdherenceRing({
+  value,
+  label,
+}: {
+  value: number | null;
+  label: string;
+}) {
+  const pct = value == null ? 0 : Math.max(0, Math.min(100, value));
+  return (
+    <div
+      className="coach-ring"
+      style={{ ["--pct" as string]: String(pct) }}
+      aria-label={label}
+    >
+      <div className="coach-ring__inner">
+        <strong className="tabular-nums">{value == null ? "—" : `${value}%`}</strong>
+      </div>
+    </div>
+  );
+}
+
+function PvaSessionCard({
+  session,
+  locale,
+  onSaveNote,
+}: {
+  session: PvaSession;
+  locale: "es" | "en";
+  onSaveNote?: (logId: number, note: string) => Promise<CoachNoteResponse>;
+}) {
+  const [open, setOpen] = useState(session.status === "partial" || session.status === "missed");
+  return (
+    <article className="coach-pva-session">
+      <button
+        type="button"
+        className="coach-pva-session__toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>
+          <strong>{session.title}</strong>
+          <span className="coach-stat__meta tabular-nums">
+            {session.date}
+            {session.source ? ` · ${session.source}` : ""}
+          </span>
+        </span>
+        <span className="coach-pva-session__aside">
+          <span className={statusClass(session.status)}>
+            {portalTx(locale, sessionStatusCopyKey(session.status))}
+          </span>
+          <span className="coach-pva-session__hint">
+            {portalTx(locale, open ? "collapseSession" : "expandSession")}
+          </span>
+        </span>
+      </button>
+
+      {open ? (
+        <div className="coach-pva-session__body">
+          {session.exercises.length ? (
+            <div className="coach-pva-table-wrap">
+              <table className="coach-pva-table">
+                <thead>
+                  <tr>
+                    <th>{portalTx(locale, "exercise")}</th>
+                    <th>{portalTx(locale, "target")}</th>
+                    <th>{portalTx(locale, "logged")}</th>
+                    <th>{portalTx(locale, "detail")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {session.exercises.map((exercise) => (
+                    <tr key={`${session.date}-${exercise.name}`}>
+                      <td>{exercise.name}</td>
+                      <td className="tabular-nums">
+                        {formatLoad(
+                          exercise.prescribed_sets,
+                          exercise.prescribed_reps,
+                          exercise.prescribed_weight,
+                          exercise.prescribed_unit,
+                        )}
+                      </td>
+                      <td className="tabular-nums">
+                        {formatLoad(
+                          exercise.actual_sets,
+                          exercise.actual_reps,
+                          exercise.actual_weight,
+                          exercise.prescribed_unit,
+                        )}
+                      </td>
+                      <td>
+                        <span className={statusClass(exercise.status)}>
+                          {portalTx(locale, exerciseStatusCopyKey(exercise.status))}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="coach-empty">{portalTx(locale, "pvaEmpty")}</p>
+          )}
+
+          {session.log_id && onSaveNote ? (
+            <CoachNoteComposer
+              key={`${session.log_id}-${session.coach_note ?? ""}-${session.coach_noted_at ?? ""}`}
+              logId={session.log_id}
+              note={session.coach_note}
+              notedAt={session.coach_noted_at}
+              coachName={session.coach_name}
+              onSave={onSaveNote}
+            />
+          ) : session.coach_note ? (
+            <p className="coach-note__body">{session.coach_note}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 export function AthleteReportPanel({
   report,
   days,
   loading,
   onDays,
+  onSaveNote,
 }: {
   report: AthleteReport | null;
   days: ReportWindow;
   loading: boolean;
   onDays: (days: ReportWindow) => void;
+  onSaveNote?: (logId: number, note: string) => Promise<CoachNoteResponse>;
 }) {
   const locale = useLocale();
+  const pva = useMemo(
+    () => normalizePrescribedVsActual(report?.prescribed_vs_actual),
+    [report?.prescribed_vs_actual],
+  );
 
   return (
     <section className="coach-report">
@@ -123,7 +273,7 @@ export function AthleteReportPanel({
                 <>
                   <p className="coach-stat__value">
                     {report.plan.has_plan
-                      ? report.plan.phase || portalTx(locale, "plan")
+                      ? formatOverloadPhase(report.plan.phase, locale, report.plan)
                       : "—"}
                   </p>
                   <p className="coach-stat__meta">
@@ -137,6 +287,54 @@ export function AthleteReportPanel({
               )}
             </article>
           </div>
+
+          {pva ? (
+            <article className="coach-block coach-pva">
+              <h3>{portalTx(locale, "prescribedVsActual")}</h3>
+              <div className="coach-pva__summary">
+                <AdherenceRing
+                  value={pva.adherence_pct}
+                  label={portalTx(locale, "pvaAdherence")}
+                />
+                <div className="coach-pva__kpis">
+                  <p className="coach-pva__label">{portalTx(locale, "pvaAdherence")}</p>
+                  <dl className="coach-pva__counts">
+                    <div>
+                      <dt>{portalTx(locale, "prescribed")}</dt>
+                      <dd className="tabular-nums">{pva.prescribed_sessions}</dd>
+                    </div>
+                    <div>
+                      <dt>{portalTx(locale, "completed")}</dt>
+                      <dd className="tabular-nums">{pva.completed_sessions}</dd>
+                    </div>
+                    <div>
+                      <dt>{portalTx(locale, "partial")}</dt>
+                      <dd className="tabular-nums">{pva.partial_sessions}</dd>
+                    </div>
+                    <div>
+                      <dt>{portalTx(locale, "missed")}</dt>
+                      <dd className="tabular-nums">{pva.missed_sessions}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+
+              {pva.sessions.length === 0 ? (
+                <p className="coach-empty">{portalTx(locale, "pvaEmpty")}</p>
+              ) : (
+                <div className="coach-pva__sessions">
+                  {pva.sessions.map((session) => (
+                    <PvaSessionCard
+                      key={`${session.date}-${session.title}-${session.log_id ?? "na"}`}
+                      session={session}
+                      locale={locale}
+                      onSaveNote={onSaveNote}
+                    />
+                  ))}
+                </div>
+              )}
+            </article>
+          ) : null}
 
           <div className="coach-split">
             <article className="coach-block">
@@ -166,15 +364,40 @@ export function AthleteReportPanel({
               ) : report.recent_sessions.length === 0 ? (
                 <p className="coach-empty">{portalTx(locale, "noSessions")}</p>
               ) : (
-                <ul className="coach-list">
-                  {report.recent_sessions.map((session) => (
-                    <li key={`${session.date}-${session.muscle_groups}`}>
-                      <strong>{session.muscle_groups || session.session_kind}</strong>
-                      <span className="tabular-nums">
-                        {session.date} · {session.duration} min · {Math.round(session.total_volume_kg)} kg
-                      </span>
-                    </li>
-                  ))}
+                <ul className="coach-list coach-list--sessions">
+                  {report.recent_sessions.map((session) => {
+                    const logId = sessionLogId(session, pva);
+                    const note =
+                      session.coach_note ??
+                      pva?.sessions.find((row) => row.log_id === logId)?.coach_note ??
+                      null;
+                    const notedAt =
+                      session.coach_noted_at ??
+                      pva?.sessions.find((row) => row.log_id === logId)?.coach_noted_at ??
+                      null;
+                    return (
+                      <li key={`${session.date}-${session.muscle_groups}-${logId ?? "na"}`}>
+                        <div className="coach-session">
+                          <strong>{session.muscle_groups || session.session_kind}</strong>
+                          <span className="tabular-nums">
+                            {session.date} · {session.duration} min · {Math.round(session.total_volume_kg)} kg
+                          </span>
+                          {logId && onSaveNote ? (
+                            <CoachNoteComposer
+                              key={`${logId}-${note ?? ""}-${notedAt ?? ""}`}
+                              logId={logId}
+                              note={note}
+                              notedAt={notedAt}
+                              coachName={session.coach_name}
+                              onSave={onSaveNote}
+                            />
+                          ) : note ? (
+                            <p className="coach-note__body">{note}</p>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </article>

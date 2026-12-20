@@ -13,6 +13,10 @@ const ALLOWED: Array<{ method: string; pattern: RegExp }> = [
     method: "POST",
     pattern: /^api\/coach-portal\/athletes\/\d+\/assign-plan$/,
   },
+  {
+    method: "POST",
+    pattern: /^api\/coach-portal\/athletes\/\d+\/logs\/\d+\/note$/,
+  },
   { method: "DELETE", pattern: /^api\/coach-portal\/athletes\/\d+$/ },
 ];
 

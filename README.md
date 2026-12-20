@@ -56,7 +56,7 @@ Home shows recent routines (search by athlete or goal). Duplicate with **Usar co
 
 1. Open `/coach` and sign in or register with the same email/password stack as the ARMATUS app.
 2. Ask the athlete for the 6-character invite code from the iOS app and link them.
-3. Open an athlete to switch 7 / 30 / 90-day reports, assign a workout or weekly plan, or unlink.
+3. Open an athlete to switch 7 / 30 / 90-day reports, compare prescribed vs. actual sessions, leave a coach note on a logged workout, assign a workout or weekly plan, or unlink.
 
 Consent-hidden fields render as “Private / Not shared by athlete”.
 

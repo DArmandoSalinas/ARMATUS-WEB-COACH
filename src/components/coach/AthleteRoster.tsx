@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLocale } from "@/components/LocaleToggle";
 import { displayShared, injuryListLabel } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { athleteAttention } from "@/lib/coachPortalReport";
 import type { LinkedAthlete } from "@/lib/coachPortalTypes";
 
 function formatPct(value: number): string {
@@ -50,8 +51,12 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
     <div className="coach-roster">
       {athletes.map((athlete) => {
         const injuryOn = athlete.injury_flag === true;
+        const attention = athleteAttention(athlete);
         return (
-          <article key={athlete.athlete_id} className="coach-card">
+          <article
+            key={athlete.athlete_id}
+            className={`coach-card${attention ? " coach-card--attention" : ""}`}
+          >
             <div className="coach-card__head">
               <div>
                 <h2 className="coach-card__name">
@@ -61,17 +66,29 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
                   {athlete.goal?.trim() || portalTx(locale, "noGoal")}
                 </p>
               </div>
-              {athlete.injury_flag === null ? (
-                <span className="coach-pill coach-pill--muted">
-                  {displayShared(null, locale)}
-                </span>
-              ) : injuryOn ? (
-                <span className="coach-pill coach-pill--alert">
-                  {portalTx(locale, "injuryAlert")}
-                </span>
-              ) : (
-                <span className="coach-pill">{portalTx(locale, "noInjury")}</span>
-              )}
+              <div className="coach-card__pills">
+                {attention ? (
+                  <span className="coach-pill coach-pill--attention">
+                    {portalTx(locale, "needsCheckIn")}
+                    {" · "}
+                    {portalTx(
+                      locale,
+                      attention.kind === "inactive" ? "inactive7d" : "lowAdherence",
+                    )}
+                  </span>
+                ) : null}
+                {athlete.injury_flag === null ? (
+                  <span className="coach-pill coach-pill--muted">
+                    {displayShared(null, locale)}
+                  </span>
+                ) : injuryOn ? (
+                  <span className="coach-pill coach-pill--alert">
+                    {portalTx(locale, "injuryAlert")}
+                  </span>
+                ) : (
+                  <span className="coach-pill">{portalTx(locale, "noInjury")}</span>
+                )}
+              </div>
             </div>
 
             <dl className="coach-metrics">

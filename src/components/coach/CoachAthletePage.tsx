@@ -11,9 +11,11 @@ import {
   portalErrorMessage,
 } from "@/lib/coachPortalErrors";
 import { clearCoachToken, writeCoachFlash } from "@/lib/coachPortalSession";
+import { applyCoachNoteToReport } from "@/lib/coachPortalReport";
 import type {
   AssignPlanPayload,
   AthleteReport,
+  CoachNoteResponse,
   LinkedAthlete,
   ReportWindow,
 } from "@/lib/coachPortalTypes";
@@ -110,6 +112,17 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     }
   }
 
+  async function handleSaveNote(logId: number, note: string): Promise<CoachNoteResponse> {
+    const result = await client.saveSessionNote(athleteId, logId, note);
+    setReport((prev) => (prev ? applyCoachNoteToReport(prev, result) : prev));
+    setToast(
+      result.coach_note
+        ? portalTx(locale, "noteSaved")
+        : portalTx(locale, "noteCleared"),
+    );
+    return result;
+  }
+
   async function handleUnlink() {
     setBusy(true);
     setError(null);
@@ -148,6 +161,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
         days={days}
         loading={reportLoading}
         onDays={handleDays}
+        onSaveNote={handleSaveNote}
       />
 
       <AssignComposer

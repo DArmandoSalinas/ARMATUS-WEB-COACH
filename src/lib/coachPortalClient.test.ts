@@ -151,6 +151,27 @@ describe("coach portal client", () => {
     assert.equal(calls[0]?.url, "/api/portal/api/coach-portal/athletes/44/report?days=90");
     assert.equal(report.adherence, null);
   });
+
+  it("posts a coach session note through the portal proxy", async () => {
+    const calls: Call[] = [];
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return jsonResponse(200, {
+          log_id: 91,
+          coach_note: "Add a pause.",
+          coach_noted_at: "2026-12-20T12:00:00Z",
+          coach_name: "Diego",
+        });
+      },
+    });
+    const saved = await client.saveSessionNote(44, 91, "Add a pause.");
+    assert.equal(calls[0]?.url, "/api/portal/api/coach-portal/athletes/44/logs/91/note");
+    assert.equal(calls[0]?.init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { note: "Add a pause." });
+    assert.equal(saved.coach_note, "Add a pause.");
+  });
 });
 
 describe("consent-null handling", () => {
@@ -172,6 +193,7 @@ describe("invite + proxy helpers", () => {
   it("allowlists only coach portal routes", () => {
     assert.equal(portalPathAllowed("POST", "auth/login"), true);
     assert.equal(portalPathAllowed("GET", "api/coach-portal/athletes/44/report"), true);
+    assert.equal(portalPathAllowed("POST", "api/coach-portal/athletes/44/logs/91/note"), true);
     assert.equal(portalPathAllowed("DELETE", "api/coach-portal/athletes/44"), true);
     assert.equal(portalPathAllowed("GET", "auth/export"), false);
     assert.equal(portalPathAllowed("POST", "plan/generate"), false);
