@@ -59,9 +59,12 @@ export default function HomePage() {
             {tx(locale, "homeLead")}
           </p>
 
-          <div className="motion-rise-5 mt-10">
+          <div className="motion-rise-5 mt-10 flex flex-wrap items-center justify-center gap-3">
             <Link href="/crear" className="btn btn--primary">
               {tx(locale, "ctaCreate")}
+            </Link>
+            <Link href="/coach" className="btn btn--ghost">
+              {tx(locale, "ctaPortal")}
             </Link>
           </div>
           <p className="motion-rise-5 mt-4 max-w-md text-sm text-[var(--text-tertiary)]">

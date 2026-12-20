@@ -1,0 +1,202 @@
+export type ReportWindow = 7 | 30 | 90;
+
+export type CoachConsent = {
+  logs: boolean;
+  readiness: boolean;
+  plan: boolean;
+  injuries: boolean;
+};
+
+export type LastWorkout = {
+  date: string;
+  muscle_groups: string;
+  duration: number;
+  total_volume_kg: number;
+};
+
+export type ReadinessSnapshot = {
+  sleep_hours: number | null;
+  stress_level: string | null;
+  last_checkin: {
+    date: string;
+    energy: number | null;
+    sleep_hours: number | null;
+    readiness: string | null;
+  } | null;
+};
+
+export type LinkedAthlete = {
+  athlete_id: number;
+  name: string | null;
+  goal: string | null;
+  adherence_7d_pct: number | null;
+  sessions_7d: number | null;
+  last_workout: LastWorkout | null;
+  readiness: ReadinessSnapshot | null;
+  injury_flag: boolean | null;
+  injuries: string[] | null;
+  consent: CoachConsent;
+  linked_at: string | null;
+};
+
+export type CoachMe = {
+  user_id: number;
+  email: string;
+  account_kind: string;
+};
+
+export type AuthTokenResponse = {
+  access_token: string;
+  token_type: string;
+};
+
+export type LinkAthleteResponse = {
+  linked: boolean;
+  athlete_id: number;
+  athlete: LinkedAthlete;
+};
+
+export type AthletesResponse = {
+  athletes: LinkedAthlete[];
+};
+
+export type ReportAdherence = {
+  rate_pct: number | null;
+  sessions_completed: number | null;
+  expected_sessions: number | null;
+  active_days: number | null;
+  current_streak: number | null;
+  planned_sessions_per_week: number;
+};
+
+export type ReportVolume = {
+  total_volume_kg: number;
+  total_sets: number;
+  total_minutes: number;
+  sessions: number;
+  trend: "up" | "down" | "flat" | string;
+  first_half_volume_kg: number;
+  second_half_volume_kg: number;
+};
+
+export type ReportPr = {
+  exercise: string;
+  value: number;
+  unit: string;
+  date: string;
+  notes: string;
+};
+
+export type ReportReadiness = {
+  checkin_count: number;
+  avg_energy: number | null;
+  avg_sleep_hours: number | null;
+  profile_sleep_hours: number | null;
+  stress_level: string | null;
+  fatigue_level: string | null;
+  trend: Array<{
+    date: string;
+    energy: number | null;
+    sleep_hours: number | null;
+    readiness: string | null;
+  }>;
+};
+
+export type ReportPlan = {
+  has_plan: boolean;
+  generated_at: string | null;
+  phase: string | null;
+  key_lifts: string[];
+  weekly_hard_sets: number | null;
+};
+
+export type ReportInjuries = {
+  injuries: string[];
+  injury_detail: string;
+  avoid_exercises: string;
+  chronic_conditions: string;
+};
+
+export type ReportSession = {
+  date: string;
+  muscle_groups: string;
+  duration: number;
+  intensity: number;
+  total_sets: number;
+  total_volume_kg: number;
+  session_kind: string;
+  notes: string;
+};
+
+export type AthleteReport = {
+  athlete_name: string;
+  window_days: number;
+  period_start: string;
+  period_end: string;
+  generated_at: string;
+  goal: string | null;
+  adherence: ReportAdherence | null;
+  volume: ReportVolume | null;
+  prs: ReportPr[] | null;
+  readiness: ReportReadiness | null;
+  plan: ReportPlan | null;
+  injuries: ReportInjuries | null;
+  recent_sessions: ReportSession[] | null;
+  consent: CoachConsent;
+};
+
+export type WorkoutExerciseDraft = {
+  name: string;
+  sets: number;
+  reps: string;
+};
+
+export type AssignWorkoutPayload = {
+  kind: "workout";
+  title: string;
+  focus: string;
+  notes: string;
+  scheduled_date: string;
+  workout: {
+    title: string;
+    main: Array<{ name: string; sets: number; reps: string }>;
+  };
+};
+
+export type AssignWeeklyPlanPayload = {
+  kind: "weekly_plan";
+  notes: string;
+  plan_text: string;
+};
+
+export type AssignPlanPayload = AssignWorkoutPayload | AssignWeeklyPlanPayload;
+
+export type AssignPlanResponse = {
+  kind: "workout" | "weekly_plan";
+  assignment_id: number;
+  weekly_plan_id?: number;
+  scheduled_date?: string;
+  title?: string;
+  notes: string;
+};
+
+export type UnlinkResponse = {
+  unlinked: boolean;
+  athlete_id: number;
+};
+
+export type Weekday =
+  | "Monday"
+  | "Tuesday"
+  | "Wednesday"
+  | "Thursday"
+  | "Friday"
+  | "Saturday"
+  | "Sunday";
+
+export type WeekDayDraft = {
+  day: Weekday;
+  type: "Training" | "Rest" | "Active Recovery";
+  focus: string;
+  muscles: string;
+};

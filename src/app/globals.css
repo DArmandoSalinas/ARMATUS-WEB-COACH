@@ -2288,3 +2288,452 @@ html[data-theme="clara"] .ex-nav {
 .pdf-root .ex-nav {
   display: none !important;
 }
+
+/* ── Coach portal ── */
+.site-topbar__portal {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--primary);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.coach-signout {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.72rem;
+}
+
+.coach-shell {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 64px;
+  display: grid;
+  gap: 22px;
+}
+
+.coach-auth {
+  max-width: 520px;
+  margin: 24px auto 0;
+}
+
+.coach-auth__title,
+.coach-hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  line-height: 1.05;
+}
+
+.coach-auth__lead,
+.coach-hero p {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+}
+
+.coach-auth__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+
+.coach-chip.is-on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.coach-auth__form,
+.coach-assign__form,
+.coach-linkbar {
+  display: grid;
+  gap: 14px;
+}
+
+.coach-field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.coach-field span {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.coach-field input,
+.coach-field textarea,
+.coach-field select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 10px 12px;
+}
+
+.coach-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.coach-field input:focus,
+.coach-field textarea:focus,
+.coach-field select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.coach-invite {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-linkbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.coach-section-title,
+.coach-report h2,
+.coach-assign h2,
+.coach-block h3,
+.coach-stat h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 0.82rem;
+  color: var(--primary);
+}
+
+.coach-roster {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 860px) {
+  .coach-roster {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.coach-card,
+.coach-stat,
+.coach-block,
+.coach-assign,
+.coach-report,
+.coach-unlink {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 16px;
+}
+
+.coach-card {
+  border-left: 3px solid var(--primary);
+  display: grid;
+  gap: 12px;
+}
+
+.coach-card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.coach-card__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 1.35rem;
+}
+
+.coach-card__goal,
+.coach-card__injury,
+.coach-empty,
+.coach-private,
+.coach-stat__meta,
+.coach-report__period {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.coach-private {
+  color: var(--text-tertiary);
+}
+
+.coach-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+}
+
+.coach-metrics dt {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.coach-metrics dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-pill {
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  padding: 6px 10px;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.coach-pill--alert {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.coach-pill--muted {
+  color: var(--text-tertiary);
+  border-color: var(--border);
+}
+
+.coach-card__open {
+  justify-self: start;
+}
+
+.coach-report__bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.coach-report__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 760px) {
+  .coach-report__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.coach-stat__value {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-split {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (min-width: 760px) {
+  .coach-split {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.coach-list,
+.coach-trend {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.coach-list li,
+.coach-trend li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.coach-ex-list,
+.coach-week {
+  display: grid;
+  gap: 10px;
+}
+
+.coach-ex-row,
+.coach-week__row {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+@media (min-width: 760px) {
+  .coach-ex-row {
+    grid-template-columns: minmax(0, 1.6fr) 90px 90px auto;
+    align-items: end;
+  }
+
+  .coach-week__row {
+    grid-template-columns: 110px 150px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+}
+
+.coach-ex-row__remove {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.72rem;
+}
+
+.coach-unlink__row,
+.coach-boot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.coach-boot {
+  min-height: 40vh;
+  justify-content: center;
+  flex-direction: column;
+  color: var(--text-secondary);
+}
+
+.coach-report__spin {
+  margin: 24px auto;
+}
+
+.coach-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 20px;
+  z-index: 90;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.coach-toast--error {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+  color: var(--error);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .coach-linkbar {
+    grid-template-columns: 1fr;
+  }
+
+  .coach-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .site-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .site-topbar__end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .theme-toggle__btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    letter-spacing: 0.08em;
+    font-size: 0.66rem;
+  }
+
+  .site-topbar__portal {
+    padding: 0 4px;
+    letter-spacing: 0.1em;
+  }
+
+  .coach-signout {
+    padding: 6px 10px;
+  }
+
+  .coach-field input,
+  .coach-invite {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .site-topbar__brand {
+    flex: 1 1 100%;
+  }
+
+  .site-topbar__end {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+html[data-theme="clara"] .coach-field input,
+html[data-theme="clara"] .coach-field textarea,
+html[data-theme="clara"] .coach-field select {
+  background: #fff;
+}
