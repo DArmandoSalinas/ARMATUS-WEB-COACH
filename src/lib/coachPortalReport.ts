@@ -1,4 +1,3 @@
-import type { Locale } from "./i18n";
 import type {
   AthleteReport,
   CoachNoteResponse,
@@ -234,10 +233,4 @@ export function sessionStatusCopyKey(
   if (status === "missed") return "sessionMissed";
   if (status === "unplanned") return "sessionUnplanned";
   return "sessionCompleted";
-}
-
-export function noteUnavailableMessage(locale: Locale): string {
-  return locale === "en"
-    ? "Coach notes are not available on this server yet."
-    : "Las notas del coach aún no están disponibles en este servidor.";
 }
