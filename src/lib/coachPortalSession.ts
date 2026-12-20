@@ -1,5 +1,6 @@
 export const COACH_TOKEN_KEY = "armatus-coach-jwt";
 export const COACH_SESSION_EVENT = "armatus-coach-session";
+export const COACH_FLASH_KEY = "armatus-coach-flash";
 
 function storage(): Storage | null {
   try {
@@ -33,6 +34,26 @@ export function writeCoachToken(token: string) {
 
 export function clearCoachToken() {
   writeCoachToken("");
+}
+
+export function writeCoachFlash(message: string) {
+  const value = message.trim();
+  try {
+    if (value) window.sessionStorage.setItem(COACH_FLASH_KEY, value);
+    else window.sessionStorage.removeItem(COACH_FLASH_KEY);
+  } catch {
+    /* private mode / quota */
+  }
+}
+
+export function takeCoachFlash(): string | null {
+  try {
+    const value = window.sessionStorage.getItem(COACH_FLASH_KEY)?.trim() || null;
+    window.sessionStorage.removeItem(COACH_FLASH_KEY);
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeCoachSession(onChange: () => void) {

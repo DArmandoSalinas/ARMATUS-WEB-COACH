@@ -10,7 +10,7 @@ import {
   CoachPortalError,
   portalErrorMessage,
 } from "@/lib/coachPortalErrors";
-import { clearCoachToken } from "@/lib/coachPortalSession";
+import { clearCoachToken, writeCoachFlash } from "@/lib/coachPortalSession";
 import type {
   AssignPlanPayload,
   AthleteReport,
@@ -115,7 +115,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     setError(null);
     try {
       await client.unlink(athleteId);
-      setToast(portalTx(locale, "unlinkedOk"));
+      writeCoachFlash(portalTx(locale, "unlinkedOk"));
       router.push("/coach");
     } catch (err) {
       setError(portalErrorMessage(locale, err));

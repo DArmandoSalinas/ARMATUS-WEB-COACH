@@ -12,6 +12,7 @@ import {
 } from "@/lib/coachPortalPlan";
 import {
   clearCoachToken,
+  takeCoachFlash,
   writeCoachToken,
 } from "@/lib/coachPortalSession";
 import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
@@ -59,7 +60,10 @@ function CoachDashboard({ token }: { token: string }) {
           }
         })
         .finally(() => {
-          if (!cancelled) setReady(true);
+          if (cancelled) return;
+          const flash = takeCoachFlash();
+          if (flash) setToast(flash);
+          setReady(true);
         });
     }, 0);
     return () => {

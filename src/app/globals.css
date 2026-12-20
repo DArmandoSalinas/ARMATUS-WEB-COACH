@@ -2685,13 +2685,50 @@ html[data-theme="clara"] .ex-nav {
   }
 
   .site-topbar {
+    flex-wrap: wrap;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 8px 10px;
+  }
+
+  .site-topbar__end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .theme-toggle__btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    letter-spacing: 0.08em;
+    font-size: 0.66rem;
+  }
+
+  .site-topbar__portal {
+    padding: 0 4px;
+    letter-spacing: 0.1em;
+  }
+
+  .coach-signout {
+    padding: 6px 10px;
   }
 
   .coach-field input,
   .coach-invite {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .site-topbar__brand {
+    flex: 1 1 100%;
+  }
+
+  .site-topbar__end {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 
