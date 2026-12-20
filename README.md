@@ -5,7 +5,7 @@ Studio for coaches: fill a ficha, generate biomecánica copy + ARMATUS bocetos, 
 ## Stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS v4
-- OpenAI `gpt-4o` for coaching copy (ES or EN)
+- OpenAI `gpt-6-luna` for coaching copy (ES or EN); override with `OPENAI_MODEL` (e.g. `gpt-6.1-terra`)
 - Bocetos: **ARMATUS library first** (~70 sketches), optional **fal.ai Flux** / OpenAI only when unmatched
 - Client PDF via `@react-pdf/renderer` (real document, not a screenshot)
 - Browser `localStorage` + IndexedDB (no login / no DB)
@@ -16,6 +16,7 @@ Studio for coaches: fill a ficha, generate biomecánica copy + ARMATUS bocetos, 
 npm install
 cp .env.example .env.local
 # set OPENAI_API_KEY
+# optional: OPENAI_MODEL (defaults to gpt-6-luna)
 # optional: FAL_KEY for better AI bocetos when library misses
 npm run dev
 ```
@@ -28,6 +29,7 @@ Open [http://localhost:3000](http://localhost:3000).
 2. Import in [Vercel](https://vercel.com) → Framework: Next.js
 3. Project → Settings → Environment Variables:
    - `OPENAI_API_KEY` = your key
+   - `OPENAI_MODEL` = optional (`gpt-6-luna` by default; set `gpt-6.1-terra` to upgrade)
    - `FAL_KEY` = optional
    - `BLOB_READ_WRITE_TOKEN` = required to **Compartir** across phones
 4. Deploy → share the URL with your coaches

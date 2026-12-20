@@ -1,5 +1,6 @@
 import type OpenAI from "openai";
 import type { BocetoPromptContext } from "./bocetoBrief";
+import { openaiChatCompat } from "./openaiModel";
 import {
   classifyLift,
   isPoseSensitiveLift,
@@ -45,9 +46,7 @@ export async function qaBocetoImage(
 
   try {
     const result = await client.chat.completions.create({
-      model: "gpt-4o-mini",
-      temperature: 0,
-      max_tokens: 180,
+      ...openaiChatCompat({ temperature: 0, maxCompletionTokens: 180 }),
       response_format: { type: "json_object" },
       messages: [
         {
