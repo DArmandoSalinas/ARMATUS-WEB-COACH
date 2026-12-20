@@ -15,6 +15,7 @@ import {
   normalizeSupportLinks,
 } from "./supportLinks";
 import { equipmentKind, isBoxOnlyRequest } from "./reviseIntent";
+import { openaiChatCompat } from "./openaiModel";
 
 function requireClient(): OpenAI {
   const key = process.env.OPENAI_API_KEY?.trim();
@@ -98,8 +99,7 @@ export async function generateRoutineFromPrompt(
   const client = requireClient();
   const coach = coachName.trim() || "Coach";
   const completion = await client.chat.completions.create({
-    model: "gpt-4o",
-    temperature: 0.55,
+    ...openaiChatCompat({ temperature: 0.55 }),
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: withOutputLanguage(ROUTINE_SYSTEM_PROMPT, locale) },
@@ -267,8 +267,7 @@ async function requestRevisedJson(
 ): Promise<ParsedRevise> {
   const client = requireClient();
   const completion = await client.chat.completions.create({
-    model: "gpt-4o",
-    temperature: extraUserNote ? 0.35 : 0.45,
+    ...openaiChatCompat({ temperature: extraUserNote ? 0.35 : 0.45 }),
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: REVISE_SYSTEM_PROMPT },
@@ -441,8 +440,7 @@ export async function regenerateExerciseText(params: {
   const { exercise, routineContext } = params;
 
   const completion = await client.chat.completions.create({
-    model: "gpt-4o",
-    temperature: 0.6,
+    ...openaiChatCompat({ temperature: 0.6 }),
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: REGEN_TEXT_SYSTEM_PROMPT },
