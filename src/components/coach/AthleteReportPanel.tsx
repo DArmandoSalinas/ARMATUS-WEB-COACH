@@ -112,8 +112,8 @@ function PvaSessionCard({
                 <tbody>
                   {session.exercises.map((exercise) => (
                     <tr key={`${session.date}-${exercise.name}`}>
-                      <td>{exercise.name}</td>
-                      <td className="tabular-nums">
+                      <td data-label={portalTx(locale, "exercise")}>{exercise.name}</td>
+                      <td className="tabular-nums" data-label={portalTx(locale, "target")}>
                         {formatLoad(
                           exercise.prescribed_sets,
                           exercise.prescribed_reps,
@@ -121,7 +121,7 @@ function PvaSessionCard({
                           exercise.prescribed_unit,
                         )}
                       </td>
-                      <td className="tabular-nums">
+                      <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
                         {formatLoad(
                           exercise.actual_sets,
                           exercise.actual_reps,
@@ -129,7 +129,7 @@ function PvaSessionCard({
                           exercise.prescribed_unit,
                         )}
                       </td>
-                      <td>
+                      <td data-label={portalTx(locale, "detail")}>
                         <span className={statusClass(exercise.status)}>
                           {portalTx(locale, exerciseStatusCopyKey(exercise.status))}
                         </span>
