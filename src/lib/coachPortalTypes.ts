@@ -106,6 +106,8 @@ export type ReportPlan = {
   has_plan: boolean;
   generated_at: string | null;
   phase: string | null;
+  phase_label?: string | null;
+  phase_label_es?: string | null;
   key_lifts: string[];
   weekly_hard_sets: number | null;
 };
@@ -126,6 +128,53 @@ export type ReportSession = {
   total_volume_kg: number;
   session_kind: string;
   notes: string;
+  log_id?: number | null;
+  coach_note?: string | null;
+  coach_noted_at?: string | null;
+  coach_name?: string | null;
+};
+
+export type PvaExerciseStatus = "hit" | "exceeded" | "under" | "skipped";
+export type PvaSessionStatus = "completed" | "partial" | "missed" | "unplanned";
+
+export type PvaExercise = {
+  name: string;
+  prescribed_sets: number | null;
+  prescribed_reps: string | null;
+  prescribed_weight: number | null;
+  prescribed_unit: string | null;
+  actual_sets: number | null;
+  actual_reps: number | null;
+  actual_weight: number | null;
+  status: PvaExerciseStatus | string;
+};
+
+export type PvaSession = {
+  date: string;
+  title: string;
+  source: string | null;
+  status: PvaSessionStatus | string;
+  log_id: number | null;
+  coach_note: string | null;
+  coach_noted_at: string | null;
+  coach_name: string | null;
+  exercises: PvaExercise[];
+};
+
+export type PrescribedVsActual = {
+  adherence_pct: number | null;
+  prescribed_sessions: number;
+  completed_sessions: number;
+  partial_sessions: number;
+  missed_sessions: number;
+  sessions: PvaSession[];
+};
+
+export type CoachNoteResponse = {
+  log_id: number;
+  coach_note: string | null;
+  coach_noted_at: string | null;
+  coach_name: string | null;
 };
 
 export type AthleteReport = {
@@ -142,6 +191,7 @@ export type AthleteReport = {
   plan: ReportPlan | null;
   injuries: ReportInjuries | null;
   recent_sessions: ReportSession[] | null;
+  prescribed_vs_actual?: PrescribedVsActual | Record<string, unknown> | null;
   consent: CoachConsent;
 };
 

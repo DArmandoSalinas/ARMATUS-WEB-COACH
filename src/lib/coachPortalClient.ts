@@ -11,10 +11,12 @@ import type {
   AthletesResponse,
   AuthTokenResponse,
   CoachMe,
+  CoachNoteResponse,
   LinkAthleteResponse,
   ReportWindow,
   UnlinkResponse,
 } from "./coachPortalTypes";
+import { clampCoachNote } from "./coachPortalReport";
 
 export const PORTAL_PROXY_PREFIX = "/api/portal";
 export const PORTAL_TIMEOUT_MS = 20_000;
@@ -144,6 +146,15 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
       return request<UnlinkResponse>(
         `/api/coach-portal/athletes/${athleteId}`,
         { method: "DELETE" },
+      );
+    },
+    saveSessionNote(athleteId: number, logId: number, note: string) {
+      return request<CoachNoteResponse>(
+        `/api/coach-portal/athletes/${athleteId}/logs/${logId}/note`,
+        {
+          method: "POST",
+          body: JSON.stringify({ note: clampCoachNote(note) }),
+        },
       );
     },
   };

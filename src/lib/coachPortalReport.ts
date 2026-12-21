@@ -1,0 +1,236 @@
+import type {
+  AthleteReport,
+  CoachNoteResponse,
+  LinkedAthlete,
+  PrescribedVsActual,
+  PvaExercise,
+  PvaExerciseStatus,
+  PvaSession,
+  PvaSessionStatus,
+  ReportSession,
+} from "./coachPortalTypes";
+
+export const COACH_NOTE_MAX = 1000;
+export const LOW_ADHERENCE_PCT = 60;
+
+export type AttentionKind = "inactive" | "low_adherence";
+
+export type AttentionFlag = {
+  kind: AttentionKind;
+};
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function asInt(value: unknown): number | null {
+  const n = asNumber(value);
+  return n == null ? null : Math.round(n);
+}
+
+function asText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function asStatus<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  const text = String(value || "").trim().toLowerCase();
+  return (allowed as readonly string[]).includes(text) ? (text as T) : fallback;
+}
+
+const EXERCISE_STATUSES: PvaExerciseStatus[] = ["hit", "exceeded", "under", "skipped"];
+const SESSION_STATUSES: PvaSessionStatus[] = [
+  "completed",
+  "partial",
+  "missed",
+  "unplanned",
+];
+
+export function clampCoachNote(raw: string): string {
+  return raw.slice(0, COACH_NOTE_MAX);
+}
+
+export function normalizePvaExercise(raw: unknown): PvaExercise | null {
+  const row = asRecord(raw);
+  if (!row) return null;
+  const name = asText(row.name);
+  if (!name) return null;
+  return {
+    name,
+    prescribed_sets: asInt(row.prescribed_sets),
+    prescribed_reps:
+      asText(row.prescribed_reps) ??
+      (typeof row.prescribed_reps === "number" ? String(row.prescribed_reps) : null),
+    prescribed_weight: asNumber(row.prescribed_weight),
+    prescribed_unit: asText(row.prescribed_unit) ?? "kg",
+    actual_sets: asInt(row.actual_sets),
+    actual_reps: asInt(row.actual_reps),
+    actual_weight: asNumber(row.actual_weight) ?? asNumber(row.actual_top_weight),
+    status: asStatus(row.status, EXERCISE_STATUSES, "skipped"),
+  };
+}
+
+export function normalizePvaSession(raw: unknown): PvaSession | null {
+  const row = asRecord(raw);
+  if (!row) return null;
+  const date = asText(row.date) ?? "";
+  const title =
+    asText(row.title) ||
+    asText(row.session_title) ||
+    asText(row.muscle_groups) ||
+    "Session";
+  const exercises = Array.isArray(row.exercises)
+    ? row.exercises.map(normalizePvaExercise).filter((item): item is PvaExercise => item !== null)
+    : [];
+  const source = asText(row.source);
+  const fallbackStatus: PvaSessionStatus =
+    source === "unplanned" || row.status === "unplanned" ? "unplanned" : "completed";
+  return {
+    date,
+    title,
+    source,
+    status: asStatus(row.status, SESSION_STATUSES, fallbackStatus),
+    log_id: asInt(row.log_id),
+    coach_note: asText(row.coach_note) ?? asText(row.coach_notes),
+    coach_noted_at: asText(row.coach_noted_at),
+    coach_name: asText(row.coach_name),
+    exercises,
+  };
+}
+
+/** Accept v1.2 payloads and older field names. Null/empty stays backwards compatible. */
+export function normalizePrescribedVsActual(
+  raw: unknown,
+): PrescribedVsActual | null {
+  if (raw == null) return null;
+  const row = asRecord(raw);
+  if (!row) return null;
+  const sessions = Array.isArray(row.sessions)
+    ? row.sessions.map(normalizePvaSession).filter((item): item is PvaSession => item !== null)
+    : [];
+  const prescribed = asInt(row.prescribed_sessions) ?? sessions.filter((s) => s.status !== "unplanned").length;
+  const completed =
+    asInt(row.completed_sessions) ?? sessions.filter((s) => s.status === "completed").length;
+  const missed =
+    asInt(row.missed_sessions) ?? sessions.filter((s) => s.status === "missed").length;
+  const partial =
+    asInt(row.partial_sessions) ?? sessions.filter((s) => s.status === "partial").length;
+  const hasSignal =
+    sessions.length > 0 ||
+    prescribed > 0 ||
+    completed > 0 ||
+    missed > 0 ||
+    partial > 0 ||
+    asNumber(row.adherence_pct) != null;
+  if (!hasSignal) return null;
+  return {
+    adherence_pct: asNumber(row.adherence_pct),
+    prescribed_sessions: prescribed,
+    completed_sessions: completed,
+    partial_sessions: partial,
+    missed_sessions: missed,
+    sessions,
+  };
+}
+
+export function formatLoad(
+  sets: number | null | undefined,
+  reps: string | number | null | undefined,
+  weight: number | null | undefined,
+  unit: string | null | undefined,
+): string {
+  const setLabel = sets == null ? "—" : String(sets);
+  const repLabel = reps == null || reps === "" ? "—" : String(reps);
+  const base = `${setLabel}×${repLabel}`;
+  if (weight == null) return base;
+  const unitLabel = (unit || "kg").trim() || "kg";
+  const weightLabel = Number.isInteger(weight) ? String(weight) : String(Math.round(weight * 10) / 10);
+  return `${base} @ ${weightLabel} ${unitLabel}`;
+}
+
+export function sessionLogId(
+  session: Pick<ReportSession, "date" | "log_id">,
+  pva: PrescribedVsActual | null,
+): number | null {
+  if (typeof session.log_id === "number" && session.log_id > 0) return session.log_id;
+  if (!pva) return null;
+  const match = pva.sessions.find(
+    (row) => row.date === session.date && typeof row.log_id === "number" && row.log_id > 0,
+  );
+  return match?.log_id ?? null;
+}
+
+export function applyCoachNoteToReport(
+  report: AthleteReport,
+  note: CoachNoteResponse,
+): AthleteReport {
+  const patch = {
+    coach_note: note.coach_note,
+    coach_noted_at: note.coach_noted_at,
+    coach_name: note.coach_name,
+    log_id: note.log_id,
+  };
+  const recent = report.recent_sessions?.map((session) =>
+    session.log_id === note.log_id || sessionLogId(session, normalizePrescribedVsActual(report.prescribed_vs_actual)) === note.log_id
+      ? { ...session, ...patch }
+      : session,
+  ) ?? report.recent_sessions;
+
+  const pva = normalizePrescribedVsActual(report.prescribed_vs_actual);
+  const nextPva = pva
+    ? {
+        ...pva,
+        sessions: pva.sessions.map((session) =>
+          session.log_id === note.log_id ? { ...session, ...patch } : session,
+        ),
+      }
+    : report.prescribed_vs_actual;
+
+  return {
+    ...report,
+    recent_sessions: recent,
+    prescribed_vs_actual: nextPva,
+  };
+}
+
+export function athleteAttention(athlete: LinkedAthlete): AttentionFlag | null {
+  if (athlete.consent.logs === false) return null;
+  if (athlete.sessions_7d === 0) return { kind: "inactive" };
+  if (
+    typeof athlete.adherence_7d_pct === "number" &&
+    athlete.adherence_7d_pct < LOW_ADHERENCE_PCT
+  ) {
+    return { kind: "low_adherence" };
+  }
+  return null;
+}
+
+export function exerciseStatusCopyKey(
+  status: string,
+): "statusHit" | "statusExceeded" | "statusUnder" | "statusSkipped" {
+  if (status === "hit") return "statusHit";
+  if (status === "exceeded") return "statusExceeded";
+  if (status === "under") return "statusUnder";
+  return "statusSkipped";
+}
+
+export function sessionStatusCopyKey(
+  status: string,
+): "sessionCompleted" | "sessionPartial" | "sessionMissed" | "sessionUnplanned" {
+  if (status === "partial") return "sessionPartial";
+  if (status === "missed") return "sessionMissed";
+  if (status === "unplanned") return "sessionUnplanned";
+  return "sessionCompleted";
+}
