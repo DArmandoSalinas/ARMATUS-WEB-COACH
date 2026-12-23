@@ -11,7 +11,7 @@ import {
   weekdayLabel,
 } from "./coachPortalPlan";
 import { displayShared, privateLabel } from "./coachPortalConsent";
-import { portalPathAllowed } from "./coachPortalProxy";
+import { joinPortalTarget, portalPathAllowed } from "./coachPortalProxy";
 import { armatusApiBaseUrl, DEFAULT_ARMATUS_API_URL } from "./armatusApi";
 
 type Call = { url: string; init?: RequestInit };
@@ -217,6 +217,21 @@ describe("invite + proxy helpers", () => {
     assert.equal(portalPathAllowed("POST", "plan/generate"), false);
   });
 
+  it("joins proxy targets without path traversal segments", () => {
+    assert.equal(
+      joinPortalTarget(
+        "https://api.example.test/",
+        ["api", "coach-portal", "athletes", "44", "report"],
+        "?days=30",
+      ),
+      "https://api.example.test/api/coach-portal/athletes/44/report?days=30",
+    );
+    assert.equal(
+      joinPortalTarget("https://api.example.test", ["auth", "..", "login"], ""),
+      "https://api.example.test/auth/login",
+    );
+  });
+
   it("defaults the API origin and honors env overrides", () => {
     assert.equal(armatusApiBaseUrl({}), DEFAULT_ARMATUS_API_URL);
     assert.equal(
@@ -228,6 +243,14 @@ describe("invite + proxy helpers", () => {
         NEXT_PUBLIC_ARMATUS_API_URL: "https://public.example.test",
       }),
       "https://public.example.test",
+    );
+    assert.equal(
+      armatusApiBaseUrl({ ARMATUS_API_URL: "not-a-url" }),
+      DEFAULT_ARMATUS_API_URL,
+    );
+    assert.equal(
+      armatusApiBaseUrl({ ARMATUS_API_URL: "ftp://files.example.test" }),
+      DEFAULT_ARMATUS_API_URL,
     );
   });
 });

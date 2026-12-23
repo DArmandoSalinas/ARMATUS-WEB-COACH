@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { tx } from "@/lib/i18n";
+import { tx, txFill } from "@/lib/i18n";
 import type { Exercise, SupportLink } from "@/lib/types";
 import { useLocale } from "./LocaleToggle";
 
@@ -68,6 +68,10 @@ export function ExerciseCard({
   isLast,
 }: ExerciseCardProps) {
   const locale = useLocale();
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+  const imageBroken = Boolean(
+    exercise.imageDataUrl && brokenSrc === exercise.imageDataUrl,
+  );
   const doseMeta = [exercise.dose.rpe, exercise.dose.rest]
     .filter(Boolean)
     .join(" · ");
@@ -145,7 +149,7 @@ export function ExerciseCard({
           <input
               className="field-edit exercise__badge"
               value={exercise.badge}
-              aria-label="Bloque o badge"
+              aria-label={tx(locale, "badgeAria")}
               onChange={(e) => onChange?.({ badge: e.target.value })}
             />
           ) : (
@@ -163,7 +167,7 @@ export function ExerciseCard({
                 className="field-edit"
                 style={{ color: "var(--primary)" }}
                 value={exercise.nameEn ?? ""}
-                placeholder="Nombre en inglés (opcional)"
+                placeholder={tx(locale, "nameEnPh")}
                 onChange={(e) =>
                   onChange?.({ nameEn: e.target.value || undefined })
                 }
@@ -184,7 +188,7 @@ export function ExerciseCard({
               <input
                 className="field-edit dose__value"
                 value={exercise.dose.setsReps}
-                aria-label="Series y repeticiones"
+                aria-label={tx(locale, "setsRepsAria")}
                 onChange={(e) =>
                   onChange?.({
                     dose: { ...exercise.dose, setsReps: e.target.value },
@@ -194,7 +198,7 @@ export function ExerciseCard({
               <input
                 className="field-edit dose__meta"
                 value={exercise.dose.rpe ?? ""}
-                placeholder="RPE (opcional)"
+                placeholder={tx(locale, "rpePh")}
                 aria-label="RPE"
                 onChange={(e) =>
                   onChange?.({
@@ -208,8 +212,8 @@ export function ExerciseCard({
               <input
                 className="field-edit dose__meta"
                 value={exercise.dose.rest ?? ""}
-                placeholder="Descanso (opcional)"
-                aria-label="Descanso"
+                placeholder={tx(locale, "restPh")}
+                aria-label={tx(locale, "restAria")}
                 onChange={(e) =>
                   onChange?.({
                     dose: {
@@ -279,14 +283,15 @@ export function ExerciseCard({
       ) : null}
 
       <figure className="sketch">
-        {exercise.imageDataUrl ? (
+        {exercise.imageDataUrl && !imageBroken ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={exercise.imageDataUrl}
-            alt={`Boceto: ${exercise.name}`}
+            alt={`${tx(locale, "sketchLabel")}: ${exercise.name}`}
             width={1536}
             height={1024}
             decoding="async"
+            onError={() => setBrokenSrc(exercise.imageDataUrl ?? null)}
           />
         ) : (
           <div className="sketch__placeholder">
@@ -297,7 +302,10 @@ export function ExerciseCard({
                 className="btn btn--soft mt-3 no-print"
                 disabled={busy?.image}
                 aria-busy={busy?.image || undefined}
-                onClick={onRegenerateImage}
+                onClick={() => {
+                  setBrokenSrc(null);
+                  onRegenerateImage();
+                }}
               >
                 {busy?.image ? tx(locale, "regenImageBusy") : tx(locale, "sketchRetry")}
               </button>
@@ -305,7 +313,7 @@ export function ExerciseCard({
           </div>
         )}
         <figcaption className="sketch__caption">
-          Boceto · {exercise.sketchCaption}
+          {tx(locale, "sketchLabel")} · {exercise.sketchCaption}
         </figcaption>
       </figure>
 
@@ -314,7 +322,7 @@ export function ExerciseCard({
           className="field-edit mb-4 no-print"
           value={exercise.sketchCaption}
           onChange={(e) => onChange?.({ sketchCaption: e.target.value })}
-          placeholder="Caption del boceto"
+          placeholder={tx(locale, "sketchCaptionPh")}
         />
       )}
 
@@ -345,7 +353,7 @@ export function ExerciseCard({
               className="field-edit"
               rows={4}
               value={musclesText}
-              aria-label="Músculos, separados por coma"
+              aria-label={tx(locale, "musclesAria")}
               onChange={(e) =>
                 setDraft({
                   id: exercise.id,
@@ -427,7 +435,7 @@ export function ExerciseCard({
                     className="field-edit edit-list__field"
                     rows={3}
                     value={m}
-                    placeholder={`Error ${i + 1}`}
+                    placeholder={txFill(locale, "mistakePh", { n: i + 1 })}
                     onChange={(e) => {
                       const source = exercise.commonMistakes.length
                         ? exercise.commonMistakes
@@ -440,7 +448,7 @@ export function ExerciseCard({
                   <button
                     type="button"
                     className="edit-list__remove"
-                    aria-label="Quitar error"
+                    aria-label={tx(locale, "removeMistakeAria")}
                     onClick={() => {
                       const next = exercise.commonMistakes.filter(
                         (_, j) => j !== i,
@@ -501,10 +509,8 @@ export function ExerciseCard({
             className="field-edit"
             rows={3}
             value={supportText}
-            aria-label="Enlaces de apoyo"
-            placeholder={
-              "Una URL por línea. Opcional: Etiqueta | https://youtube.com/..."
-            }
+            aria-label={tx(locale, "supportAria")}
+            placeholder={tx(locale, "supportPh")}
             onChange={(e) =>
               setDraft({
                 id: exercise.id,
@@ -529,7 +535,7 @@ export function ExerciseCard({
                   rel="noopener noreferrer"
                   className="support__link"
                 >
-                  {link.label || "Ver en YouTube"}
+                  {link.label || tx(locale, "watchYoutube")}
                 </a>
               </li>
             ))}

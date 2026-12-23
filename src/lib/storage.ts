@@ -198,8 +198,11 @@ export function ensureSeedRoutine(): Routine {
   // Refresh seed if still pointing at old /examples assets
   {
     const existing = map[SEED_ROUTINE_ID];
-    const needsRefresh = existing?.exercises?.some((ex) =>
-      ex.imageDataUrl?.includes("/examples/"),
+    const needsRefresh = existing?.exercises?.some(
+      (ex) =>
+        ex.imageDataUrl?.includes("/examples/") ||
+        (ex.id === "ex-rdl" &&
+          ex.nameEn === "Peso muerto rumano unipodal"),
     );
     if (needsRefresh) {
       const fresh = createSeedRoutine();

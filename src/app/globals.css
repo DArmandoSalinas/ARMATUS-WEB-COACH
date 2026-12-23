@@ -77,7 +77,6 @@ body {
   font-family: var(--font-body);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
 
 ::selection {
@@ -815,7 +814,7 @@ html.has-routines-dock body {
 /* ── Full-bleed diagonal thunder (marketing signature) ── */
 .hero-thunder {
   position: absolute;
-  inset: -2% -4%;
+  inset: 0;
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
@@ -1068,7 +1067,7 @@ html.has-routines-dock body {
 
 @media (max-width: 899px) {
   .hero-thunder {
-    inset: -8% -22%;
+    inset: 0;
     opacity: 0.68;
   }
 
@@ -1588,6 +1587,23 @@ select.field-edit {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 18px;
+}
+
+/* Tailwind's `block` utility is display:block. Keep form labels from
+   inheriting the dark content-panel chrome on the create page. */
+label.block {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+html[data-theme="clara"] .block {
+  background: #fff;
+}
+
+html[data-theme="clara"] label.block {
+  background: transparent;
 }
 
 .block__title {

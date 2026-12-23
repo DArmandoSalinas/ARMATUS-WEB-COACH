@@ -163,7 +163,7 @@ Sin emojis. Responde SOLO JSON válido:
  * Pipeline:
  * 1. classifyLift(title) → movement + equipment
  * 2. strong library JPG if it is THAT lift
- * 3. else gpt-image-1 from this prompt (no character-ref poses)
+ * 3. else gpt-image-2.6-sunburst from this prompt (no character-ref poses)
  * 4. vision QA; one retry if the sketch is the wrong lift or has letters
  */
 export function buildBocetoImagePrompt(ctx: BocetoPromptContext): string {

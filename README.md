@@ -6,7 +6,7 @@ Studio for coaches: fill a ficha, generate biomecánica copy + ARMATUS bocetos, 
 
 - Next.js (App Router) + TypeScript + Tailwind CSS v4
 - OpenAI `gpt-6-luna` for coaching copy (ES or EN); override with `OPENAI_MODEL` (e.g. `gpt-6.1-terra`)
-- Bocetos: **ARMATUS library first** (~70 sketches), optional **fal.ai Flux** / OpenAI only when unmatched
+- Bocetos: **ARMATUS library first** (~99 sketches), then OpenAI `gpt-image-2.6-sunburst` (override with `OPENAI_IMAGE_MODEL`) and optional **fal.ai Flux** when unmatched
 - Client PDF via `@react-pdf/renderer` (real document, not a screenshot)
 - Browser `localStorage` + IndexedDB for Coach Studio routines
 - Coach Portal (`/coach`) signs in against the ARMATUS FastAPI JWT and talks to `/api/coach-portal` through a same-origin proxy
@@ -18,6 +18,7 @@ npm install
 cp .env.example .env.local
 # set OPENAI_API_KEY
 # optional: OPENAI_MODEL (defaults to gpt-6-luna)
+# optional: OPENAI_IMAGE_MODEL (defaults to gpt-image-2.6-sunburst)
 # optional: FAL_KEY for better AI bocetos when library misses
 # optional: ARMATUS_API_URL (defaults to the Railway production API)
 npm run dev
@@ -32,6 +33,7 @@ Open [http://localhost:3000](http://localhost:3000).
 3. Project → Settings → Environment Variables:
    - `OPENAI_API_KEY` = your key
    - `OPENAI_MODEL` = optional (`gpt-6-luna` by default; set `gpt-6.1-terra` to upgrade)
+   - `OPENAI_IMAGE_MODEL` = optional (`gpt-image-2.6-sunburst` by default)
    - `FAL_KEY` = optional
    - `BLOB_READ_WRITE_TOKEN` = required to **Compartir** across phones
    - `ARMATUS_API_URL` = optional (defaults to `https://astonishing-reverence-production.up.railway.app`)

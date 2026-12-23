@@ -559,12 +559,14 @@ export function libraryAssetConflictsWithLift(
  * turned a machine press into a seated row. Feed the model with SCENE
  * text instead — that is what a coach would type into ChatGPT.
  */
-export function shouldSkipCharacterReferences(_cls: LiftClass): boolean {
-  return true;
+export function shouldSkipCharacterReferences(cls: LiftClass): boolean {
+  // Image-to-image refs copy the source pose for every classified lift.
+  return cls.kind.length > 0;
 }
 
-export function isPoseSensitiveLift(_cls: LiftClass): boolean {
-  return true;
+export function isPoseSensitiveLift(cls: LiftClass): boolean {
+  // Every named drill is QA'd so a cousin pose cannot ship.
+  return cls.kind.length > 0;
 }
 
 const PULL_LEAK_RE =

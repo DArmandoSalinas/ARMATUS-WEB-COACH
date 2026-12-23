@@ -17,7 +17,6 @@ import {
 import {
   isStaleLibraryBoceto,
   resolveBocetoKey,
-  resolveBocetoPath,
 } from "./bocetoMatch";
 import { buildBocetoImagePrompt } from "./prompts";
 import type { BocetoPromptContext } from "./bocetoBrief";
@@ -452,6 +451,36 @@ describe("published routine titles — library JPGs cannot lie", () => {
         name: "Caminata en caminadora",
         nameEn: "Treadmill Walk",
         imageDataUrl: "/bocetos/treadmillwalk.jpg",
+      }),
+      false,
+    );
+    assert.equal(
+      resolveBocetoKey("Single-Leg RDL", {
+        nameEn: "Single-Leg Romanian Deadlift",
+      }),
+      "rdl",
+    );
+    assert.equal(
+      isStaleLibraryBoceto({
+        name: "Single-Leg RDL",
+        nameEn: "Single-Leg Romanian Deadlift",
+        imageDataUrl: "/bocetos/rdl.jpg",
+      }),
+      false,
+    );
+    assert.notEqual(resolveBocetoKey("Barbell RDL"), "rdl");
+    assert.notEqual(resolveBocetoKey("Peso muerto rumano"), "rdl");
+    assert.equal(
+      resolveBocetoKey("Complejo de tobillo", {
+        nameEn: "Sóleo sentado + tibial anterior",
+      }),
+      "soleus",
+    );
+    assert.equal(
+      isStaleLibraryBoceto({
+        name: "Complejo de tobillo",
+        nameEn: "Sóleo sentado + tibial anterior",
+        imageDataUrl: "/bocetos/soleus.jpg",
       }),
       false,
     );

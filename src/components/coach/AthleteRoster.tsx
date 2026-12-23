@@ -8,8 +8,10 @@ import { formatAthleteGoal } from "@/lib/coachPortalPhase";
 import { athleteAttention, rosterHasCheckin } from "@/lib/coachPortalReport";
 import type { LinkedAthlete } from "@/lib/coachPortalTypes";
 
-function formatPct(value: number): string {
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+function formatPct(value: number, locale: "es" | "en"): string {
+  return `${value.toLocaleString(locale === "en" ? "en-US" : "es-MX", {
+    maximumFractionDigits: 1,
+  })}%`;
 }
 
 function lastWorkoutLabel(
@@ -61,7 +63,8 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
             <div className="coach-card__head">
               <div>
                 <h2 className="coach-card__name">
-                  {athlete.name?.trim() || `Athlete ${athlete.athlete_id}`}
+                  {athlete.name?.trim() ||
+                    `${portalTx(locale, "unnamedAthlete")} ${athlete.athlete_id}`}
                 </h2>
                 <p className="coach-card__goal">
                   {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
@@ -96,7 +99,9 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
               <div>
                 <dt>{portalTx(locale, "adherence7")}</dt>
                 <dd className="tabular-nums">
-                  {displayShared(athlete.adherence_7d_pct, locale, formatPct)}
+                  {displayShared(athlete.adherence_7d_pct, locale, (n) =>
+                    formatPct(n, locale),
+                  )}
                 </dd>
               </div>
               <div>

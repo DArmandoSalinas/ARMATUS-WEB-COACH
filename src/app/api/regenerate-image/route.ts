@@ -1,22 +1,24 @@
 import { NextResponse } from "next/server";
 import { resolveExerciseBoceto } from "@/lib/boceto";
+import { apiLocale, tx } from "@/lib/i18n";
 import { openaiPublicMessage, openaiRouteStatus } from "@/lib/openaiError";
 
 export const maxDuration = 180;
 
 export async function POST(req: Request) {
+  let locale = apiLocale(undefined);
   try {
     const body = (await req.json()) as {
       exerciseName?: string;
       sketchCaption?: string;
       forceAi?: boolean;
+      locale?: string;
       nameEn?: string | null;
       intro?: string;
       purpose?: string;
       muscles?: string[];
       steps?: { title: string; body: string }[];
       commonMistakes?: string[];
-      /** Full exercise payload (preferred) */
       exercise?: {
         name?: string;
         nameEn?: string | null;
@@ -28,6 +30,7 @@ export async function POST(req: Request) {
         commonMistakes?: string[];
       };
     };
+    locale = apiLocale(body.locale);
 
     const ex = body.exercise;
     const exerciseName = (ex?.name || body.exerciseName || "").trim();
@@ -36,7 +39,7 @@ export async function POST(req: Request) {
 
     if (!exerciseName) {
       return NextResponse.json(
-        { error: "exerciseName es obligatorio." },
+        { error: tx(locale, "apiNeedExercise") },
         { status: 400 },
       );
     }
@@ -61,7 +64,11 @@ export async function POST(req: Request) {
       source: result.source,
     });
   } catch (err) {
-    const message = openaiPublicMessage(err, "Error al regenerar el boceto.");
+    const message = openaiPublicMessage(
+      err,
+      tx(locale, "apiRegenImageFail"),
+      locale,
+    );
     console.error("[api/regenerate-image]", err);
     return NextResponse.json({ error: message }, { status: openaiRouteStatus(err) });
   }

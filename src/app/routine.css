@@ -3,19 +3,19 @@
 .routine-page {
   position: relative;
   z-index: 1;
-  --nav-h: 64px;
+  --nav-h: 72px;
 }
 
 .routine-page .topbar {
   position: sticky;
   top: 0;
   z-index: 50;
-  height: var(--nav-h);
+  min-height: var(--nav-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 20px;
+  padding: 8px 20px;
   background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid rgba(255, 107, 53, 0.22);
@@ -721,6 +721,9 @@
 }
 
 .routine-page .exercise__badge.field-edit {
+  display: block;
+  width: 100%;
+  max-width: 100%;
   text-transform: uppercase;
   letter-spacing: 0.16em;
   font-size: 0.68rem;
@@ -747,9 +750,50 @@
   color: var(--error);
 }
 
+@media (max-width: 639px) {
+  .routine-page {
+    --nav-h: 112px;
+  }
+
+  .routine-page .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .routine-page .topbar__end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .routine-page .credit-pill {
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .routine-page .studio-bar {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .routine-page .studio-bar .btn {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.72rem;
+  }
+
+  .routine-page .exercise__badge.field-edit {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
 @media (min-width: 640px) {
   .routine-page .topbar {
-    padding: 0 28px;
+    padding: 8px 28px;
   }
 
   .routine-page .hero {

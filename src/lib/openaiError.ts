@@ -1,7 +1,12 @@
+import { tx, type Locale } from "./i18n";
+
 /** Detect OpenAI billing / empty-credit failures (SDK or raw 429 text). */
 
 export const OPENAI_CREDITS_MESSAGE =
   "Se acabaron los créditos de OpenAI. Recarga saldo en platform.openai.com → Billing y vuelve a intentar.";
+
+export const OPENAI_CREDITS_MESSAGE_EN =
+  "OpenAI credits ran out. Add credit at platform.openai.com → Billing and try again.";
 
 export function errorText(err: unknown): string {
   if (typeof err === "string") return err;
@@ -46,7 +51,33 @@ export function openaiRouteStatus(err: unknown): number {
   return 502;
 }
 
-export function openaiPublicMessage(err: unknown, fallback: string): string {
-  if (isOpenAiCreditsError(err)) return OPENAI_CREDITS_MESSAGE;
-  return err instanceof Error ? err.message : fallback;
+export function openaiPublicMessage(
+  err: unknown,
+  fallback: string,
+  locale: Locale = "es",
+): string {
+  if (isOpenAiCreditsError(err)) {
+    return locale === "en" ? OPENAI_CREDITS_MESSAGE_EN : OPENAI_CREDITS_MESSAGE;
+  }
+  const raw = err instanceof Error ? err.message : "";
+  if (raw.includes("no está configurada") || raw.includes("OPENAI_API_KEY no")) {
+    return tx(locale, "apiNeedOpenAi");
+  }
+  if (
+    raw.includes("No hay boceto en librería") ||
+    raw.includes("FAL_KEY")
+  ) {
+    return tx(locale, "apiNeedImageKey");
+  }
+  if (locale === "en" && raw) {
+    if (raw.includes("no devolvió contenido")) return tx("en", "apiNoRoutineText");
+    if (raw.includes("no devolvió la rutina revisada")) {
+      return tx("en", "apiNoRevised");
+    }
+    if (raw.includes("no devolvió ejercicios")) {
+      return tx("en", "apiNoRevisedExercises");
+    }
+    if (raw.includes("fal.ai no devolvió")) return tx("en", "apiFalEmpty");
+  }
+  return raw || fallback;
 }

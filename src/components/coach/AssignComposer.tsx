@@ -103,9 +103,11 @@ export function AssignComposer({
     <section className="coach-assign">
       <div className="coach-report__bar">
         <h2>{portalTx(locale, "assign")}</h2>
-        <div className="coach-auth__tabs">
+        <div className="coach-auth__tabs" role="tablist" aria-label={portalTx(locale, "assign")}>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === "workout"}
             className={`coach-chip${mode === "workout" ? " is-on" : ""}`}
             onClick={() => setMode("workout")}
           >
@@ -113,6 +115,8 @@ export function AssignComposer({
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === "weekly_plan"}
             className={`coach-chip${mode === "weekly_plan" ? " is-on" : ""}`}
             onClick={() => setMode("weekly_plan")}
           >

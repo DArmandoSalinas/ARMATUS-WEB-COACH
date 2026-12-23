@@ -42,5 +42,21 @@ describe("coachAthleteRouteGate", () => {
       }),
       "redirect",
     );
+    assert.equal(
+      coachAthleteRouteGate({
+        sessionReady: true,
+        token: "jwt-coach",
+        athleteId: "0",
+      }),
+      "redirect",
+    );
+    assert.equal(
+      coachAthleteRouteGate({
+        sessionReady: true,
+        token: "jwt-coach",
+        athleteId: "1.5",
+      }),
+      "redirect",
+    );
   });
 });

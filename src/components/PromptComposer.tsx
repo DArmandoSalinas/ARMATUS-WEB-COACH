@@ -9,11 +9,12 @@ import {
   EMPTY_BRIEF,
   exampleBrief,
   loadBriefDraft,
+  localizeExampleBrief,
   saveBriefDraft,
   type BriefFields,
 } from "@/lib/briefForm";
 import { fetchJson } from "@/lib/http";
-import { tx } from "@/lib/i18n";
+import { tx, type Locale } from "@/lib/i18n";
 import { isOpenAiCreditsError } from "@/lib/openaiError";
 import { recoverStorageQuota } from "@/lib/storage";
 import { useStudioStore } from "@/lib/store";
@@ -34,11 +35,23 @@ export function PromptComposer() {
   const [mode, setMode] = useState<"form" | "brief">("form");
   const [fields, setFields] = useState<BriefFields>(EMPTY_BRIEF);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<{ locale: Locale; message: string } | null>(
+    null,
+  );
+  const shownError = error?.locale === locale ? error.message : null;
+  const [status, setStatus] = useState<{ locale: Locale; message: string } | null>(
+    null,
+  );
+  const shownStatus = status?.locale === locale ? status.message : null;
   const [draftReady, setDraftReady] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const skipDraftSave = useRef(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const [fieldsLocale, setFieldsLocale] = useState(locale);
+  if (locale !== fieldsLocale) {
+    setFieldsLocale(locale);
+    setFields((prev) => localizeExampleBrief(prev, locale));
+  }
 
   useEffect(() => {
     try {
@@ -52,7 +65,7 @@ export function PromptComposer() {
       if (draft) {
         setCoachName(draft.coachName || savedCoach);
         setMode(draft.mode);
-        setFields(draft.fields);
+        setFields(localizeExampleBrief(draft.fields, locale));
         setDraftReady(true);
       } else if (savedCoach) {
         setCoachName(savedCoach);
@@ -60,7 +73,14 @@ export function PromptComposer() {
       setDraftHydrated(true);
     });
     return () => cancelAnimationFrame(frame);
+    // Hydrate once. Locale swaps for the canned example happen during render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!shownError) return;
+    errorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [shownError]);
 
   useEffect(() => {
     if (!draftHydrated || busy || skipDraftSave.current) return;
@@ -86,13 +106,13 @@ export function PromptComposer() {
   async function handleGenerate() {
     if (!canGenerate || busy) return;
     if (!coachName.trim()) {
-      setError(tx(locale, "errorCoach"));
+      setError({ locale, message: tx(locale, "errorCoach") });
       return;
     }
 
     setBusy(true);
     setError(null);
-    setStatus(tx(locale, "statusText"));
+    setStatus({ locale, message: tx(locale, "statusText") });
     localStorage.setItem(COACH_STORAGE_KEY, coachName.trim());
 
     try {
@@ -110,40 +130,42 @@ export function PromptComposer() {
         timeoutMs: 115_000,
       });
       if (!ok || !data.routine) {
-        throw new Error(data.error || "No se pudo generar la rutina");
+        throw new Error(data.error || tx(locale, "generateFail"));
       }
 
       const draft = data.routine;
-      setStatus(tx(locale, "statusOpen"));
+      setStatus({ locale, message: tx(locale, "statusOpen") });
       await setCurrent(draft);
       skipDraftSave.current = true;
       clearBriefDraft();
       router.push(`/rutina/${draft.id}`);
       try {
         const { publishRoutineClient } = await import("@/lib/publishClient");
-        void publishRoutineClient(draft);
+        void publishRoutineClient(draft, undefined, locale);
       } catch {
         /* share can retry from the routine page */
       }
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error desconocido";
+        err instanceof Error ? err.message : tx(locale, "unknownError");
       if (isOpenAiCreditsError(err) || isOpenAiCreditsError(message)) {
-        setError(tx(locale, "errorCredits"));
+        setError({ locale, message: tx(locale, "errorCredits") });
       } else if (
         err instanceof DOMException &&
         err.name === "QuotaExceededError"
       ) {
-        setError(tx(locale, "errorQuota"));
+        setError({ locale, message: tx(locale, "errorQuota") });
         recoverStorageQuota();
       } else {
-        setError(
-          message.includes("2 minutos")
-            ? `${message} ${tx(locale, "errorTimeout")}`
-            : message,
-        );
+        setError({
+          locale,
+          message:
+            message.includes("2 minutos") || message.includes("2 minutes")
+              ? `${message} ${tx(locale, "errorTimeout")}`
+              : message,
+        });
       }
-      setStatus(tx(locale, "statusError"));
+      setStatus({ locale, message: tx(locale, "statusError") });
     } finally {
       setBusy(false);
     }
@@ -402,14 +424,14 @@ export function PromptComposer() {
                 {busy ? (
                   <span className="inline-flex items-center gap-3">
                     <span className="loading-core !h-7 !w-7 !border-[1.5px]" />
-                    {status}
+                    {shownStatus}
                   </span>
                 ) : generateHint ? (
                   generateHint
                 ) : draftReady ? (
                   tx(locale, "draftSaved")
                 ) : (
-                  status || tx(locale, "readyForm")
+                  shownStatus || tx(locale, "readyForm")
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -450,9 +472,9 @@ export function PromptComposer() {
               </div>
             </div>
 
-            {error && (
-              <div className="alert-error mt-4" role="alert">
-                {error}
+            {shownError && (
+              <div ref={errorRef} className="alert-error mt-4" role="alert">
+                {shownError}
               </div>
             )}
           </form>

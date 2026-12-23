@@ -86,7 +86,7 @@ export function createSeedRoutine(): Routine {
         id: "ex-rdl",
         order: 1,
         name: "Single-Leg RDL",
-        nameEn: "Peso muerto rumano unipodal",
+        nameEn: "Single-Leg Romanian Deadlift",
         badge: "02 · Cadena posterior unipodal",
         intro:
           "Fortalece isquiotibiales y glúteos en un patrón de una sola pierna que replica la biomecánica del ciclo de zancada: bisagra de cadera + control anti-rotacional.",

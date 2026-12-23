@@ -165,7 +165,7 @@ export function CoachPortalApp() {
   const sessionReady = useCoachSessionReady();
   const client = useCoachPortalClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<unknown>(null);
 
   async function handleAuth(
     mode: "signin" | "register",
@@ -173,15 +173,18 @@ export function CoachPortalApp() {
     password: string,
   ) {
     setBusy(true);
-    setError(null);
+    setAuthError(null);
     try {
       const result =
         mode === "register"
           ? await client.register(email, password)
           : await client.login(email, password);
+      if (!result.access_token?.trim()) {
+        throw new Error(portalTx(locale, "activateFail"));
+      }
       writeCoachToken(result.access_token);
     } catch (err) {
-      setError(portalErrorMessage(locale, err));
+      setAuthError(err);
     } finally {
       setBusy(false);
     }
@@ -197,7 +200,7 @@ export function CoachPortalApp() {
               className="btn btn--ghost coach-signout"
               onClick={() => {
                 clearCoachToken();
-                setError(null);
+                setAuthError(null);
               }}
             >
               {portalTx(locale, "signOut")}
@@ -217,7 +220,12 @@ export function CoachPortalApp() {
             <p>{portalTx(locale, "loading")}</p>
           </div>
         ) : !token ? (
-          <CoachAuthForm busy={busy} error={error} onSubmit={handleAuth} />
+          <CoachAuthForm
+            busy={busy}
+            error={authError ? portalErrorMessage(locale, authError) : null}
+            onSubmit={handleAuth}
+            onClearError={() => setAuthError(null)}
+          />
         ) : (
           <CoachDashboard key={token} token={token} />
         )}

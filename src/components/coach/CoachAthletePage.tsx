@@ -156,6 +156,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     return (
       <div className="coach-boot">
         <div className="loading-core" />
+        <p>{portalTx(locale, "loading")}</p>
       </div>
     );
   }
@@ -164,7 +165,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     <>
       <header className="coach-hero">
         <p className="field-kicker">{portalTx(locale, "portal")}</p>
-        <h1>{athlete?.name || report?.athlete_name || `Athlete ${athleteId}`}</h1>
+        <h1>
+          {athlete?.name ||
+            report?.athlete_name ||
+            `${portalTx(locale, "unnamedAthlete")} ${athleteId}`}
+        </h1>
         <p>
           {formatAthleteGoal(athlete?.goal || report?.goal, locale) ||
             portalTx(locale, "noGoal")}
@@ -257,6 +262,7 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
         ) : (
           <div className="coach-boot">
             <div className="loading-core" />
+            <p>{portalTx(locale, "loading")}</p>
           </div>
         )}
       </div>

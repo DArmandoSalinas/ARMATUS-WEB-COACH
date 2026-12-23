@@ -194,6 +194,8 @@ export function AthleteReportPanel({
             <button
               key={window}
               type="button"
+              role="tab"
+              aria-selected={days === window}
               className={`coach-chip${days === window ? " is-on" : ""}`}
               onClick={() => onDays(window)}
             >
@@ -237,7 +239,10 @@ export function AthleteReportPanel({
               {report.volume ? (
                 <>
                   <p className="coach-stat__value tabular-nums">
-                    {Math.round(report.volume.total_volume_kg).toLocaleString()} kg
+                    {Math.round(report.volume.total_volume_kg).toLocaleString(
+                      locale === "en" ? "en-US" : "es-MX",
+                    )}{" "}
+                    kg
                   </p>
                   <p className="coach-stat__meta tabular-nums">
                     {report.volume.total_sets} {portalTx(locale, "setsTotal")}

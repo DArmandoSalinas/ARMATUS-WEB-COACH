@@ -269,14 +269,13 @@ async function generateOne(client, key, { force = false } = {}) {
     const refs = await loadRefs(entry.refs || "standing");
     if (refs.length > 0) {
       const edited = await client.images.edit({
-        model: "gpt-image-1",
+        model: process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-2.6-sunburst",
         image: refs,
         prompt,
         size: "1536x1024",
         quality: "medium",
         output_format: "jpeg",
         output_compression: 86,
-        input_fidelity: "low",
       });
       bytes = await bytesFromImage(edited.data?.[0]);
     }
@@ -287,7 +286,7 @@ async function generateOne(client, key, { force = false } = {}) {
   if (!bytes) {
     try {
       const result = await client.images.generate({
-        model: "gpt-image-1",
+        model: process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-2.6-sunburst",
         prompt,
         size: "1536x1024",
         quality: "medium",

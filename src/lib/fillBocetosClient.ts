@@ -1,5 +1,6 @@
 import { isStaleLibraryBoceto, resolveBocetoPath } from "./bocetoMatch";
 import { fetchJson } from "./http";
+import { tx, txFill, type Locale } from "./i18n";
 import { isOpenAiCreditsError } from "./openaiError";
 import type { Exercise, Routine } from "./types";
 
@@ -17,6 +18,7 @@ export type BocetoFillOptions = {
   forceIds?: string[];
   /** Fired as soon as each exercise gets an image (library or AI). */
   onExercise?: (exercise: Exercise) => void;
+  locale?: Locale;
 };
 
 async function mapPool<T>(
@@ -57,6 +59,7 @@ export async function fillMissingBocetos(
   const failedNames: string[] = [];
   const exercises: Exercise[] = revised.exercises.map((ex) => ({ ...ex }));
   const pending: number[] = [];
+  const locale = opts?.locale ?? "es";
 
   for (let i = 0; i < exercises.length; i++) {
     const ex = exercises[i];
@@ -96,7 +99,7 @@ export async function fillMissingBocetos(
   let completed = 0;
   let creditsGone = false;
   if (pending.length > 0) {
-    onProgress?.(`Generando boceto 0/${pending.length}…`);
+    onProgress?.(txFill(locale, "sketchProgress", { done: 0, total: pending.length }));
     await mapPool(pending.length, 3, async (slot) => {
       const i = pending[slot];
       const ex = exercises[i];
@@ -104,10 +107,15 @@ export async function fillMissingBocetos(
       const skipLibrary = mustRegen && opts?.forceAi === true;
 
       if (creditsGone) {
-        failedNames.push(ex.name);
         exercises[i] = mustRegen ? { ...ex, imageDataUrl: undefined } : ex;
+        if (!exercises[i].imageDataUrl) failedNames.push(ex.name);
         completed += 1;
-        onProgress?.(`Generando boceto ${completed}/${pending.length}…`);
+        onProgress?.(
+          txFill(locale, "sketchProgress", {
+            done: completed,
+            total: pending.length,
+          }),
+        );
         return;
       }
 
@@ -120,6 +128,7 @@ export async function fillMissingBocetos(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             forceAi: skipLibrary,
+            locale,
             exercise: {
               name: ex.name,
               nameEn: ex.nameEn,
@@ -133,17 +142,22 @@ export async function fillMissingBocetos(
           }),
         });
         if (!ok || !data.imageDataUrl) {
-          throw new Error(data.error || "Error de boceto");
+          throw new Error(data.error || tx(locale, "regenImageFail"));
         }
         exercises[i] = { ...ex, imageDataUrl: data.imageDataUrl };
         opts?.onExercise?.(exercises[i]);
       } catch (err) {
         if (isOpenAiCreditsError(err)) creditsGone = true;
-        failedNames.push(ex.name);
         exercises[i] = mustRegen ? { ...ex, imageDataUrl: undefined } : ex;
+        if (!exercises[i].imageDataUrl) failedNames.push(ex.name);
       } finally {
         completed += 1;
-        onProgress?.(`Generando boceto ${completed}/${pending.length}…`);
+        onProgress?.(
+          txFill(locale, "sketchProgress", {
+            done: completed,
+            total: pending.length,
+          }),
+        );
       }
     });
   }

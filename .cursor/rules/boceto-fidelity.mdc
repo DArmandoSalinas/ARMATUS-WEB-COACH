@@ -12,7 +12,7 @@ The sketch is **the athlete + equipment only**. Title, steps, and muscle names l
 
 1. Classify from the **title** only. Intro/purpose never change movement.
 2. Strong library JPG only when it is **that** lift (walk ≠ run.jpg, bear plank ≠ plank.jpg).
-3. Otherwise `gpt-image-1` from a **SCENE** a coach would type into ChatGPT: English pose + exact equipment + what not to draw. No character-reference images (they copy the wrong pose).
+3. Otherwise `gpt-image-2.6-sunburst` from a **SCENE** a coach would type into ChatGPT: English pose + exact equipment + what not to draw. No character-reference images (they copy the wrong pose).
 4. Image prompt starts with **HARD LOCK** + **SILENT SKETCH** + **SCENE**. Never pass Spanish title, caption, steps, or muscle lists — the model paints them onto the canvas.
 5. Vision QA rejects text-in-image and the wrong lift; retries once from text only.
 6. Run `npm test` after changing matching, briefs, prompts, or generation.

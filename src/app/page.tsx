@@ -67,10 +67,6 @@ export default function HomePage() {
               {tx(locale, "ctaPortal")}
             </Link>
           </div>
-          <p className="motion-rise-5 mt-4 max-w-md text-sm text-[var(--text-tertiary)]">
-            {tx(locale, "flow3d")}
-          </p>
-
           {lastId ? (
             <Link
               href={`/rutina/${lastId}`}
