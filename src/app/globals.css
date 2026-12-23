@@ -2936,6 +2936,10 @@ html[data-theme="clara"] .coach-field select {
   padding-top: 4px;
 }
 
+.coach-note--assignment h4 {
+  color: var(--text-tertiary);
+}
+
 .coach-note h4 {
   margin: 0;
   font-family: var(--font-display);

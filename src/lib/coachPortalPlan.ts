@@ -1,3 +1,4 @@
+import type { Locale } from "./i18n";
 import type {
   AssignWeeklyPlanPayload,
   AssignWorkoutPayload,
@@ -15,6 +16,52 @@ export const WEEKDAYS: Weekday[] = [
   "Saturday",
   "Sunday",
 ];
+
+const WEEKDAY_LABELS: Record<Locale, Record<Weekday, string>> = {
+  en: {
+    Monday: "Monday",
+    Tuesday: "Tuesday",
+    Wednesday: "Wednesday",
+    Thursday: "Thursday",
+    Friday: "Friday",
+    Saturday: "Saturday",
+    Sunday: "Sunday",
+  },
+  es: {
+    Monday: "Lunes",
+    Tuesday: "Martes",
+    Wednesday: "Miércoles",
+    Thursday: "Jueves",
+    Friday: "Viernes",
+    Saturday: "Sábado",
+    Sunday: "Domingo",
+  },
+};
+
+export function weekdayLabel(locale: Locale, day: Weekday): string {
+  return WEEKDAY_LABELS[locale][day];
+}
+
+export function isRestFocus(raw: string | null | undefined): boolean {
+  const text = String(raw || "").trim().toLowerCase();
+  return !text || text === "rest" || text === "descanso";
+}
+
+export function displayDayFocus(
+  locale: Locale,
+  day: Pick<WeekDayDraft, "type" | "focus">,
+): string {
+  if (day.type === "Rest" && isRestFocus(day.focus)) {
+    return locale === "es" ? "Descanso" : "Rest";
+  }
+  return day.focus;
+}
+
+export function canonicalDayFocus(day: WeekDayDraft): string {
+  const focus = day.focus.trim();
+  if (day.type === "Rest" && isRestFocus(focus)) return "Rest";
+  return focus || (day.type === "Rest" ? "Rest" : "Training");
+}
 
 /** Uppercase + strip non-alphanumerics so pasted invite codes still redeem. */
 export function normalizeInviteCode(raw: string): string {
@@ -79,7 +126,7 @@ export function buildWeeklyPlanText(input: {
   const schedule = input.days.map((day) => ({
     day: day.day,
     type: day.type,
-    focus: day.focus.trim() || (day.type === "Rest" ? "Rest" : "Training"),
+    focus: canonicalDayFocus(day),
     muscles: day.muscles.trim(),
   }));
   const notes = input.notes.trim();

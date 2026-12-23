@@ -10,7 +10,12 @@ import {
   CoachPortalError,
   portalErrorMessage,
 } from "@/lib/coachPortalErrors";
-import { clearCoachToken, writeCoachFlash } from "@/lib/coachPortalSession";
+import {
+  clearCoachToken,
+  coachAthleteRouteGate,
+  writeCoachFlash,
+} from "@/lib/coachPortalSession";
+import { formatAthleteGoal } from "@/lib/coachPortalPhase";
 import { applyCoachNoteToReport } from "@/lib/coachPortalReport";
 import type {
   AssignPlanPayload,
@@ -22,7 +27,11 @@ import type {
 import { AssignComposer } from "./AssignComposer";
 import { AthleteReportPanel } from "./AthleteReportPanel";
 import { CoachToast } from "./CoachToast";
-import { useCoachPortalClient, useCoachToken } from "./useCoachPortal";
+import {
+  useCoachPortalClient,
+  useCoachSessionReady,
+  useCoachToken,
+} from "./useCoachPortal";
 
 function AthleteDetail({ athleteId }: { athleteId: number }) {
   const locale = useLocale();
@@ -105,6 +114,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     try {
       await client.assignPlan(athleteId, payload);
       setToast(portalTx(locale, "assignedOk"));
+      try {
+        setReport(await client.report(athleteId, days));
+      } catch {
+        /* assignment already succeeded; keep the previous report */
+      }
     } catch (err) {
       setError(portalErrorMessage(locale, err));
     } finally {
@@ -151,7 +165,10 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       <header className="coach-hero">
         <p className="field-kicker">{portalTx(locale, "portal")}</p>
         <h1>{athlete?.name || report?.athlete_name || `Athlete ${athleteId}`}</h1>
-        <p>{athlete?.goal || report?.goal || portalTx(locale, "noGoal")}</p>
+        <p>
+          {formatAthleteGoal(athlete?.goal || report?.goal, locale) ||
+            portalTx(locale, "noGoal")}
+        </p>
       </header>
 
       {error ? <div className="alert-error">{error}</div> : null}
@@ -211,13 +228,19 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
   const locale = useLocale();
   const router = useRouter();
   const token = useCoachToken();
+  const sessionReady = useCoachSessionReady();
   const id = Number(athleteId);
+  const gate = coachAthleteRouteGate({
+    sessionReady,
+    token,
+    athleteId,
+  });
 
   useEffect(() => {
-    if (!token || !Number.isFinite(id)) {
+    if (gate === "redirect") {
       router.replace("/coach");
     }
-  }, [token, id, router]);
+  }, [gate, router]);
 
   return (
     <main className="relative z-10 flex min-h-dvh flex-col">
@@ -229,7 +252,7 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
         }
       />
       <div className="coach-shell">
-        {token && Number.isFinite(id) ? (
+        {gate === "allow" && token ? (
           <AthleteDetail key={`${token}:${id}`} athleteId={id} />
         ) : (
           <div className="coach-boot">

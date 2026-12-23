@@ -145,6 +145,7 @@ export type PvaExercise = {
   prescribed_unit: string | null;
   actual_sets: number | null;
   actual_reps: number | null;
+  actual_set_reps?: number[] | null;
   actual_weight: number | null;
   status: PvaExerciseStatus | string;
 };
@@ -155,6 +156,7 @@ export type PvaSession = {
   source: string | null;
   status: PvaSessionStatus | string;
   log_id: number | null;
+  assignment_note?: string | null;
   coach_note: string | null;
   coach_noted_at: string | null;
   coach_name: string | null;

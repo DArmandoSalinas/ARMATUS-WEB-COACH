@@ -50,6 +50,14 @@ function asStatus<T extends string>(value: unknown, allowed: readonly T[], fallb
   return (allowed as readonly string[]).includes(text) ? (text as T) : fallback;
 }
 
+function asIntList(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const nums = value
+    .map((item) => asInt(item))
+    .filter((item): item is number => item != null);
+  return nums.length ? nums : null;
+}
+
 const EXERCISE_STATUSES: PvaExerciseStatus[] = ["hit", "exceeded", "under", "skipped"];
 const SESSION_STATUSES: PvaSessionStatus[] = [
   "completed",
@@ -77,6 +85,7 @@ export function normalizePvaExercise(raw: unknown): PvaExercise | null {
     prescribed_unit: asText(row.prescribed_unit) ?? "kg",
     actual_sets: asInt(row.actual_sets),
     actual_reps: asInt(row.actual_reps),
+    actual_set_reps: asIntList(row.actual_set_reps) ?? asIntList(row.set_reps),
     actual_weight: asNumber(row.actual_weight) ?? asNumber(row.actual_top_weight),
     status: asStatus(row.status, EXERCISE_STATUSES, "skipped"),
   };
@@ -103,7 +112,11 @@ export function normalizePvaSession(raw: unknown): PvaSession | null {
     source,
     status: asStatus(row.status, SESSION_STATUSES, fallbackStatus),
     log_id: asInt(row.log_id),
-    coach_note: asText(row.coach_note) ?? asText(row.coach_notes),
+    assignment_note:
+      asText(row.assignment_note) ??
+      asText(row.coach_notes) ??
+      asText(row.assignment_notes),
+    coach_note: asText(row.coach_note),
     coach_noted_at: asText(row.coach_noted_at),
     coach_name: asText(row.coach_name),
     exercises,
@@ -158,6 +171,84 @@ export function formatLoad(
   const unitLabel = (unit || "kg").trim() || "kg";
   const weightLabel = Number.isInteger(weight) ? String(weight) : String(Math.round(weight * 10) / 10);
   return `${base} @ ${weightLabel} ${unitLabel}`;
+}
+
+function compactRepNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+}
+
+/** Per-set logged reps. Never treat a summed total as if it were reps per set. */
+export function formatActualReps(exercise: Pick<
+  PvaExercise,
+  "actual_sets" | "actual_reps" | "actual_set_reps" | "prescribed_reps"
+>): string {
+  const setReps = exercise.actual_set_reps?.filter((n) => Number.isFinite(n)) ?? [];
+  if (setReps.length) {
+    const unique = new Set(setReps);
+    if (unique.size === 1) return String(setReps[0]);
+    return setReps.join("/");
+  }
+
+  const sets = exercise.actual_sets;
+  const total = exercise.actual_reps;
+  if (total == null) return "—";
+  if (sets != null && sets > 1 && looksLikeSummedReps(sets, total, exercise.prescribed_reps)) {
+    return compactRepNumber(total / sets);
+  }
+  return String(total);
+}
+
+function looksLikeSummedReps(
+  sets: number,
+  total: number,
+  prescribedReps: string | null | undefined,
+): boolean {
+  if (total < sets * 3) return false;
+  const prescribed = String(prescribedReps || "");
+  const prescribedNums = [...prescribed.matchAll(/\d+/g)].map((match) => Number(match[0]));
+  const prescribedMax = prescribedNums.length ? Math.max(...prescribedNums) : null;
+  if (prescribedMax != null && total > prescribedMax + 2) return true;
+  return total > 15;
+}
+
+export function formatActualLoad(
+  exercise: Pick<
+    PvaExercise,
+    | "actual_sets"
+    | "actual_reps"
+    | "actual_set_reps"
+    | "actual_weight"
+    | "prescribed_reps"
+    | "prescribed_unit"
+  >,
+): string {
+  return formatLoad(
+    exercise.actual_sets,
+    formatActualReps(exercise),
+    exercise.actual_weight,
+    exercise.prescribed_unit,
+  );
+}
+
+/** Keep the adherence ring aligned with completed / partial / missed counts. */
+export function displayPvaAdherence(pva: PrescribedVsActual): number | null {
+  if (pva.prescribed_sessions > 0) {
+    const credit = pva.completed_sessions + pva.partial_sessions * 0.5;
+    return Math.round((credit / pva.prescribed_sessions) * 1000) / 10;
+  }
+  return pva.adherence_pct;
+}
+
+export function reportHasCheckins(
+  readiness: { checkin_count?: number | null } | null | undefined,
+): boolean {
+  return Boolean(readiness && (readiness.checkin_count ?? 0) > 0);
+}
+
+export function rosterHasCheckin(
+  readiness: LinkedAthlete["readiness"],
+): boolean {
+  return Boolean(readiness?.last_checkin);
 }
 
 export function sessionLogId(

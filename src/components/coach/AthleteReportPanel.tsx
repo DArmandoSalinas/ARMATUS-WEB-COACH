@@ -8,11 +8,14 @@ import {
   privateLabel,
 } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
-import { formatOverloadPhase } from "@/lib/coachPortalPhase";
+import { formatPlanSummary } from "@/lib/coachPortalPhase";
 import {
+  displayPvaAdherence,
   exerciseStatusCopyKey,
+  formatActualLoad,
   formatLoad,
   normalizePrescribedVsActual,
+  reportHasCheckins,
   sessionLogId,
   sessionStatusCopyKey,
 } from "@/lib/coachPortalReport";
@@ -122,12 +125,7 @@ function PvaSessionCard({
                         )}
                       </td>
                       <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
-                        {formatLoad(
-                          exercise.actual_sets,
-                          exercise.actual_reps,
-                          exercise.actual_weight,
-                          exercise.prescribed_unit,
-                        )}
+                        {formatActualLoad(exercise)}
                       </td>
                       <td data-label={portalTx(locale, "detail")}>
                         <span className={statusClass(exercise.status)}>
@@ -142,6 +140,13 @@ function PvaSessionCard({
           ) : (
             <p className="coach-empty">{portalTx(locale, "pvaEmpty")}</p>
           )}
+
+          {session.assignment_note ? (
+            <div className="coach-note coach-note--assignment">
+              <h4>{portalTx(locale, "assignmentNote")}</h4>
+              <p className="coach-note__body">{session.assignment_note}</p>
+            </div>
+          ) : null}
 
           {session.log_id && onSaveNote ? (
             <CoachNoteComposer
@@ -250,18 +255,27 @@ export function AthleteReportPanel({
             <article className="coach-stat">
               <h3>{portalTx(locale, "readiness")}</h3>
               {report.readiness ? (
-                <>
-                  <p className="coach-stat__value tabular-nums">
-                    {report.readiness.avg_energy ?? "—"} {portalTx(locale, "energy")}
-                  </p>
-                  <p className="coach-stat__meta tabular-nums">
-                    {portalTx(locale, "sleep")}: {report.readiness.avg_sleep_hours ?? "—"}h
-                    {" · "}
-                    {portalTx(locale, "stress")}: {report.readiness.stress_level ?? "—"}
-                    {" · "}
-                    {portalTx(locale, "checkins")}: {report.readiness.checkin_count}
-                  </p>
-                </>
+                reportHasCheckins(report.readiness) ? (
+                  <>
+                    <p className="coach-stat__value tabular-nums">
+                      {report.readiness.avg_energy ?? "—"} {portalTx(locale, "energy")}
+                    </p>
+                    <p className="coach-stat__meta tabular-nums">
+                      {portalTx(locale, "sleep")}: {report.readiness.avg_sleep_hours ?? "—"}h
+                      {" · "}
+                      {portalTx(locale, "stress")}: {report.readiness.stress_level ?? "—"}
+                      {" · "}
+                      {portalTx(locale, "checkins")}: {report.readiness.checkin_count}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="coach-stat__value">{portalTx(locale, "noCheckins")}</p>
+                    <p className="coach-stat__meta tabular-nums">
+                      {portalTx(locale, "checkins")}: 0
+                    </p>
+                  </>
+                )
               ) : (
                 <p className="coach-private">{privateLabel(locale)}</p>
               )}
@@ -272,14 +286,19 @@ export function AthleteReportPanel({
               {report.plan ? (
                 <>
                   <p className="coach-stat__value">
-                    {report.plan.has_plan
-                      ? formatOverloadPhase(report.plan.phase, locale, report.plan)
-                      : "—"}
+                    {formatPlanSummary(report.plan, locale, {
+                      activePlan: portalTx(locale, "activePlan"),
+                      noPlan: portalTx(locale, "noPlan"),
+                    })}
                   </p>
                   <p className="coach-stat__meta">
-                    {report.plan.key_lifts.length
-                      ? report.plan.key_lifts.join(", ")
-                      : portalTx(locale, "keyLifts")}
+                    {report.plan.has_plan
+                      ? report.plan.key_lifts.length
+                        ? report.plan.key_lifts.join(", ")
+                        : report.plan.generated_at
+                          ? report.plan.generated_at.slice(0, 10)
+                          : portalTx(locale, "activePlan")
+                      : portalTx(locale, "noPlan")}
                   </p>
                 </>
               ) : (
@@ -293,7 +312,7 @@ export function AthleteReportPanel({
               <h3>{portalTx(locale, "prescribedVsActual")}</h3>
               <div className="coach-pva__summary">
                 <AdherenceRing
-                  value={pva.adherence_pct}
+                  value={displayPvaAdherence(pva)}
                   label={portalTx(locale, "pvaAdherence")}
                 />
                 <div className="coach-pva__kpis">
