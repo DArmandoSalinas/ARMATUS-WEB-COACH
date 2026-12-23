@@ -1,5 +1,15 @@
+import { readLocale, tx } from "./i18n";
+
 /** Client fetch with a hard timeout so Generate / Revisar never looks dead. */
 export const FETCH_TIMEOUT_MS = 115_000;
+
+function clientLocale() {
+  try {
+    return typeof window === "undefined" ? "es" : readLocale();
+  } catch {
+    return "es" as const;
+  }
+}
 
 export async function fetchJson<T>(
   url: string,
@@ -24,14 +34,12 @@ export async function fetchJson<T>(
     try {
       data = (await res.json()) as T;
     } catch {
-      throw new Error("El servidor respondió sin JSON válido.");
+      throw new Error(tx(clientLocale(), "fetchBadJson"));
     }
     return { ok: res.ok, status: res.status, data };
   } catch (err) {
     if (isAbortError(err)) {
-      throw new Error(
-        "La operación tardó más de 2 minutos. Revisa la conexión e intenta de nuevo.",
-      );
+      throw new Error(tx(clientLocale(), "fetchTimeout"));
     }
     throw err;
   } finally {

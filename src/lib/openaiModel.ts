@@ -4,9 +4,20 @@
  */
 export const DEFAULT_OPENAI_MODEL = "gpt-6-luna";
 
+/**
+ * Image model for unmatched bocetos. gpt-image-1 and dall-e-3 are shut down.
+ * Override with OPENAI_IMAGE_MODEL without code changes.
+ */
+export const DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-2.6-sunburst";
+
 export function openaiChatModel(): string {
   const fromEnv = process.env.OPENAI_MODEL?.trim();
   return fromEnv || DEFAULT_OPENAI_MODEL;
+}
+
+export function openaiImageModel(): string {
+  const fromEnv = process.env.OPENAI_IMAGE_MODEL?.trim();
+  return fromEnv || DEFAULT_OPENAI_IMAGE_MODEL;
 }
 
 function isGpt6Family(model: string): boolean {

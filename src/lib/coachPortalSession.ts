@@ -76,6 +76,6 @@ export function coachAthleteRouteGate(input: {
 }): CoachAthleteGate {
   if (!input.sessionReady) return "wait";
   const id = Number(input.athleteId);
-  if (!input.token || !Number.isFinite(id)) return "redirect";
+  if (!input.token || !Number.isInteger(id) || id <= 0) return "redirect";
   return "allow";
 }

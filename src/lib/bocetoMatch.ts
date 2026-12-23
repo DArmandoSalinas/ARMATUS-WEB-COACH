@@ -971,15 +971,6 @@ const RULES: BocetoRule[] = [
     ],
   },
   {
-    key: 'tibialis',
-    patterns: [
-      /\btibial(?:is)?\b/i,
-      /\bdorsiflex/i,
-      /\beleva[- ]?puntas?\b/i,
-      /\btoe\s*raise\b/i,
-    ],
-  },
-  {
     key: 'soleus',
     patterns: [
       /\bs[oó]leo\b/i,
@@ -998,6 +989,15 @@ const RULES: BocetoRule[] = [
       /\bcomplejo\s+de\s+tobillo\b/i,
       /\bankle\s*(complex|circuit|prep|strength)\b/i,
       /\btrabajo\s+de\s+tobillo\b/i,
+    ],
+  },
+  {
+    key: 'tibialis',
+    patterns: [
+      /\btibial(?:is)?\b/i,
+      /\bdorsiflex/i,
+      /\beleva[- ]?puntas?\b/i,
+      /\btoe\s*raise\b/i,
     ],
   },
   {
@@ -1321,6 +1321,9 @@ const BARBELL_ASSET_REJECTS = [
   /\bbands?\b/i,
 ];
 
+const RDL_SINGLE_LEG =
+  /\b(single[- ]?leg|unipodal|una\s+pierna|a\s+una\s+pierna|1[- ]leg)\b/i;
+
 const LIBRARY_ASSET_REJECT: Partial<Record<BocetoKey, RegExp[]>> = {
   // Asset: two-hand barbell bent-over row
   row: [
@@ -1439,13 +1442,16 @@ const LIBRARY_ASSET_REJECT: Partial<Record<BocetoKey, RegExp[]>> = {
     /\bmancuernas?\b/i,
     /\bdumbbells?\b/i,
   ],
+  // Asset: single-leg dumbbell RDL (T-hinge). Reject barbell / bilateral.
   rdl: [
-    /\bmancuernas?\b/i,
-    /\bdumbbells?\b/i,
-    /\bdb\b/i,
+    /\bbarra\b/i,
+    /\bbarbell\b/i,
+    /\bolympic\b/i,
+    /\bbilateral\b/i,
+    /\bdos\s+piernas\b/i,
+    /\bboth\s+legs\b/i,
+    /\btwo[- ]?legs?\b/i,
     /\bkettle\b/i,
-    /\bsingle[- ]?leg\b/i,
-    /\buna\s+pierna\b/i,
   ],
   // Asset: side-lying DB external rotation — reject band / IR / standing
   externalrotation: [
@@ -1539,6 +1545,8 @@ export function isCompatibleWithLibraryAsset(
   name: string,
   ctx?: BocetoTextContext | null,
 ): boolean {
+  const title = [name, ctx?.nameEn].filter(Boolean).join(" ");
+  if (key === "rdl" && !RDL_SINGLE_LEG.test(title)) return false;
   const rejects = LIBRARY_ASSET_REJECT[key];
   if (!rejects?.length) return true;
   const blob = exerciseTextBlob(name, ctx);

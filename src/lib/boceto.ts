@@ -24,6 +24,7 @@ import {
   shouldSkipCharacterReferences,
 } from "./bocetoFidelity";
 import { qaBocetoImage } from "./bocetoQa";
+import { openaiImageModel } from "./openaiModel";
 
 function openaiClient(): OpenAI | null {
   const key = process.env.OPENAI_API_KEY?.trim();
@@ -226,7 +227,7 @@ async function generateBocetoCandidate(
       const refs = await loadCharacterReferenceFiles(brief);
       if (refs.length > 0) {
         const edited = await client.images.edit({
-          model: "gpt-image-1",
+          model: openaiImageModel(),
           image: refs,
           prompt: `${prompt}
 
@@ -240,7 +241,6 @@ Hard forbid: ${brief.forbidEquipment.join(", ") || "wrong implements"}.`,
           quality: BOCETO_QUALITY,
           output_format: BOCETO_FORMAT,
           output_compression: 86,
-          input_fidelity: "low",
         });
         const url = edited.data?.[0]
           ? await dataUrlFromOpenAiImage(edited.data[0])
@@ -261,7 +261,7 @@ Hard forbid: ${brief.forbidEquipment.join(", ") || "wrong implements"}.`,
   if (client) {
     try {
       const result = await client.images.generate({
-        model: "gpt-image-1",
+        model: openaiImageModel(),
         prompt,
         size: BOCETO_SIZE,
         quality: BOCETO_QUALITY,
@@ -286,31 +286,6 @@ Hard forbid: ${brief.forbidEquipment.join(", ") || "wrong implements"}.`,
       return await generateWithFal(falKey, ctx, prompt, allowRefs);
     } catch (err) {
       console.error("[boceto] fal failed", err);
-    }
-  }
-
-  if (client) {
-    try {
-      const result = await client.images.generate({
-        model: "dall-e-3",
-        prompt,
-        size: "1024x1024",
-        quality: "hd",
-        n: 1,
-      });
-      const url = result.data?.[0]?.url;
-      const b64 = result.data?.[0]?.b64_json;
-      if (b64) return `data:image/png;base64,${b64}`;
-      if (url) {
-        const res = await fetch(url);
-        const buf = Buffer.from(await res.arrayBuffer());
-        return `data:image/png;base64,${buf.toString("base64")}`;
-      }
-    } catch (err) {
-      if (isOpenAiCreditsError(err)) {
-        throw new Error(openaiPublicMessage(err, ""));
-      }
-      console.error("[boceto] dall-e-3 failed", err);
     }
   }
 

@@ -1,3 +1,4 @@
+import { tx, txFill, type Locale } from "./i18n";
 import type { Exercise, Routine } from "./types";
 
 export type PublishProgress = (msg: string) => void;
@@ -6,15 +7,16 @@ async function uploadImage(
   routineId: string,
   exerciseId: string,
   dataUrl: string,
+  locale: Locale,
 ): Promise<string> {
   const res = await fetch("/api/routines/image", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ routineId, exerciseId, dataUrl }),
+    body: JSON.stringify({ routineId, exerciseId, dataUrl, locale }),
   });
   const data = (await res.json()) as { error?: string; url?: string };
   if (!res.ok || !data.url) {
-    throw new Error(data.error || "No se pudo subir una imagen.");
+    throw new Error(data.error || tx(locale, "blobFail"));
   }
   return data.url;
 }
@@ -26,6 +28,7 @@ async function uploadImage(
 export async function publishRoutineClient(
   routine: Routine,
   onProgress?: PublishProgress,
+  locale: Locale = "es",
 ): Promise<{ ok: boolean; error?: string; url?: string }> {
   try {
     const withData = routine.exercises.filter((ex) =>
@@ -44,10 +47,15 @@ export async function publishRoutineClient(
           const ex = pending[i];
           const dataUrl = ex.imageDataUrl;
           if (!dataUrl?.startsWith("data:")) return;
-          const url = await uploadImage(routine.id, ex.id, dataUrl);
+          const url = await uploadImage(routine.id, ex.id, dataUrl, locale);
           uploaded.set(ex.id, url);
           done += 1;
-          onProgress?.(`Subiendo boceto ${done}/${pending.length}…`);
+          onProgress?.(
+            txFill(locale, "publishUploading", {
+              done,
+              total: pending.length,
+            }),
+          );
         }
       },
     );
@@ -58,16 +66,16 @@ export async function publishRoutineClient(
       return remote ? { ...ex, imageDataUrl: remote } : ex;
     });
 
-    onProgress?.("Publicando rutina…");
+    onProgress?.(tx(locale, "publishBusy"));
     const lean: Routine = { ...routine, exercises };
     const res = await fetch("/api/routines", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ routine: lean }),
+      body: JSON.stringify({ routine: lean, locale }),
     });
     const data = (await res.json()) as { error?: string; ok?: boolean };
     if (!res.ok) {
-      return { ok: false, error: data.error || "No se pudo publicar." };
+      return { ok: false, error: data.error || tx(locale, "shareFail") };
     }
 
     const url =
@@ -78,7 +86,7 @@ export async function publishRoutineClient(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Error de red al publicar.",
+      error: err instanceof Error ? err.message : tx(locale, "shareFail"),
     };
   }
 }

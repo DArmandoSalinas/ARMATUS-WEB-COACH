@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+  DEFAULT_OPENAI_IMAGE_MODEL,
   DEFAULT_OPENAI_MODEL,
   openaiChatCompat,
   openaiChatModel,
+  openaiImageModel,
 } from "./openaiModel";
 
 const ORIGINAL_MODEL = process.env.OPENAI_MODEL;
+const ORIGINAL_IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL;
 
 afterEach(() => {
   if (ORIGINAL_MODEL === undefined) delete process.env.OPENAI_MODEL;
   else process.env.OPENAI_MODEL = ORIGINAL_MODEL;
+  if (ORIGINAL_IMAGE_MODEL === undefined) delete process.env.OPENAI_IMAGE_MODEL;
+  else process.env.OPENAI_IMAGE_MODEL = ORIGINAL_IMAGE_MODEL;
 });
 
 describe("openaiChatModel", () => {
@@ -59,5 +64,23 @@ describe("openaiChatCompat", () => {
     assert.deepEqual(openaiChatCompat({ temperature: 0.4 }), {
       model: "gpt-6-astra",
     });
+  });
+});
+
+describe("openaiImageModel", () => {
+  it("defaults to gpt-image-2.6-sunburst", () => {
+    delete process.env.OPENAI_IMAGE_MODEL;
+    assert.equal(openaiImageModel(), DEFAULT_OPENAI_IMAGE_MODEL);
+    assert.equal(openaiImageModel(), "gpt-image-2.6-sunburst");
+  });
+
+  it("reads OPENAI_IMAGE_MODEL and trims whitespace", () => {
+    process.env.OPENAI_IMAGE_MODEL = "  gpt-image-2.6-flare  ";
+    assert.equal(openaiImageModel(), "gpt-image-2.6-flare");
+  });
+
+  it("falls back when OPENAI_IMAGE_MODEL is blank", () => {
+    process.env.OPENAI_IMAGE_MODEL = "   ";
+    assert.equal(openaiImageModel(), "gpt-image-2.6-sunburst");
   });
 });

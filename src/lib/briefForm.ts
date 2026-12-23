@@ -29,6 +29,23 @@ export const EMPTY_BRIEF: BriefFields = {
   level: "intermedio",
 };
 
+export function sameBrief(a: BriefFields, b: BriefFields): boolean {
+  return (Object.keys(EMPTY_BRIEF) as (keyof BriefFields)[]).every(
+    (key) => a[key] === b[key],
+  );
+}
+
+/** If the card is still the canned example, swap it to the active locale. */
+export function localizeExampleBrief(
+  fields: BriefFields,
+  locale: Locale,
+): BriefFields {
+  if (sameBrief(fields, exampleBrief("es")) || sameBrief(fields, exampleBrief("en"))) {
+    return exampleBrief(locale);
+  }
+  return fields;
+}
+
 export function exampleBrief(locale: Locale): BriefFields {
   if (locale === "en") {
     return {

@@ -79,6 +79,9 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
           detail || `HTTP ${res.status}`,
         );
       }
+      if (data == null) {
+        throw new CoachPortalError(res.status, "unavailable", "empty");
+      }
       return data as T;
     } catch (err) {
       if (err instanceof CoachPortalError) throw err;

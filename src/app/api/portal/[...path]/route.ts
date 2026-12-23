@@ -8,6 +8,9 @@ import {
 export const maxDuration = 30;
 export const dynamic = "force-dynamic";
 
+/** Stay under maxDuration so a hung Railway host returns 502 instead of a dead function. */
+const UPSTREAM_TIMEOUT_MS = 25_000;
+
 type Ctx = { params: Promise<{ path: string[] }> };
 
 async function proxy(req: Request, ctx: Ctx) {
@@ -26,10 +29,13 @@ async function proxy(req: Request, ctx: Ctx) {
   const auth = req.headers.get("authorization");
   if (auth) headers.set("Authorization", auth);
 
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
   const init: RequestInit = {
     method: req.method,
     headers,
     cache: "no-store",
+    signal: ctrl.signal,
   };
   if (req.method !== "GET" && req.method !== "HEAD") {
     init.body = await req.text();
@@ -40,7 +46,10 @@ async function proxy(req: Request, ctx: Ctx) {
     const body = await upstream.text();
     const out = new NextResponse(body, { status: upstream.status });
     const upstreamType = upstream.headers.get("content-type");
-    if (upstreamType) out.headers.set("Content-Type", upstreamType);
+    out.headers.set(
+      "Content-Type",
+      upstreamType || "application/json; charset=utf-8",
+    );
     return out;
   } catch (err) {
     console.error("[api/portal]", err);
@@ -48,6 +57,8 @@ async function proxy(req: Request, ctx: Ctx) {
       { detail: "Coach portal upstream unavailable." },
       { status: 502 },
     );
+  } finally {
+    clearTimeout(timer);
   }
 }
 

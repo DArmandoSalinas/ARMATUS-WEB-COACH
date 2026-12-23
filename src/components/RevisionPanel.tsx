@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { fillMissingBocetos } from "@/lib/fillBocetosClient";
 import { fetchJson } from "@/lib/http";
-import { tx, type Locale } from "@/lib/i18n";
+import { tx, txFill, type Locale } from "@/lib/i18n";
 import { isOpenAiCreditsError } from "@/lib/openaiError";
 import { parseChangeIntent, summarizeRevision } from "@/lib/reviseIntent";
 import type { Routine } from "@/lib/types";
@@ -89,7 +89,7 @@ export function RevisionPanel({
     setBusy(true);
     setError(null);
     setDiff([]);
-    setStatus("Aplicando cambios…");
+    setStatus(tx(locale, "reviseApplying"));
 
     try {
       if (intent.wantsClaraView) {
@@ -97,9 +97,7 @@ export function RevisionPanel({
       }
 
       if (!intent.wantsContentChange && !intent.wantsNewBocetos) {
-        setStatus(
-          "Listo: activé la apariencia clara (blanco y naranja). El PDF usa el mismo modo.",
-        );
+        setStatus(tx(locale, "reviseClaraOnly"));
         setPrompt("");
         setVariationHint("");
         setNoteHint("");
@@ -110,7 +108,7 @@ export function RevisionPanel({
       let imageRegenIds: string[] = [];
 
       if (intent.wantsContentChange) {
-        setStatus("Aplicando cambios de texto…");
+        setStatus(tx(locale, "reviseApplyingText"));
         const lean: Routine = {
           ...routine,
           exercises: routine.exercises.map((ex) => ({
@@ -128,12 +126,13 @@ export function RevisionPanel({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             changePrompt,
+            locale,
             routine: lean,
           }),
         });
 
         if (!ok || !data.routine) {
-          throw new Error(data.error || "No se pudieron aplicar los cambios");
+          throw new Error(data.error || tx(locale, "reviseFail"));
         }
 
         next = data.routine;
@@ -157,6 +156,7 @@ export function RevisionPanel({
           next,
           setStatus,
           {
+            locale,
             forceAi: intent.wantsNewBocetos,
             forceIds: forceAllBocetos ? undefined : imageRegenIds,
             onExercise: (ex) => {
@@ -179,12 +179,12 @@ export function RevisionPanel({
         setNoteHint("");
         if (failedNames.length > 0) {
           setStatus(
-            `Cambios aplicados. ${failedNames.length} boceto(s) pendiente(s) — pulsa Reintentar boceto en el ejercicio.`,
+            txFill(locale, "revisePending", { count: failedNames.length }),
           );
         } else if (intent.wantsClaraView) {
-          setStatus("Cambios aplicados. Versión clara activada.");
+          setStatus(tx(locale, "reviseDoneClara"));
         } else {
-          setStatus("Cambios aplicados");
+          setStatus(tx(locale, "reviseDone"));
         }
         return;
       }
@@ -197,8 +197,8 @@ export function RevisionPanel({
       setNoteHint("");
       setStatus(
         intent.wantsClaraView
-          ? "Cambios aplicados. Versión clara activada."
-          : "Cambios aplicados",
+          ? tx(locale, "reviseDoneClara")
+          : tx(locale, "reviseDone"),
       );
     } catch (err) {
       setError(
@@ -206,7 +206,7 @@ export function RevisionPanel({
           ? tx(locale, "errorCredits")
           : err instanceof Error
             ? err.message
-            : "Error desconocido",
+            : tx(locale, "unknownError"),
       );
       setStatus(null);
     } finally {

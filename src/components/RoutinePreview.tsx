@@ -9,7 +9,7 @@ import { formatDoseCard, whatsappShareUrl } from "@/lib/doseCard";
 import { fillMissingBocetos } from "@/lib/fillBocetosClient";
 import { isStaleLibraryBoceto } from "@/lib/bocetoMatch";
 import { fetchJson } from "@/lib/http";
-import { tx } from "@/lib/i18n";
+import { tx, txFill } from "@/lib/i18n";
 import { useStudioStore } from "@/lib/store";
 import { readTheme, setTheme, subscribeTheme } from "@/lib/theme";
 import { ExerciseCard } from "./ExerciseCard";
@@ -80,7 +80,8 @@ export function RoutinePreview({
   const storeError = useStudioStore((s) => s.error);
   const setError = useStudioStore((s) => s.setError);
   const [doseMsg, setDoseMsg] = useState<string | null>(null);
-  const [bocetoStatus, setBocetoStatus] = useState<string | null>(null);
+  const [bocetoFailed, setBocetoFailed] = useState(0);
+  const [bocetoProgress, setBocetoProgress] = useState<string | null>(null);
 
   function setMode(mode: PdfVariant) {
     setTheme(mode);
@@ -110,6 +111,7 @@ export function RoutinePreview({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (cancelled) return;
+      setBocetoFailed(0);
       const pendingIds = snapshot.exercises.filter(needsFill).map((ex) => ex.id);
       if (pendingIds.length > 0) {
         setBusyMap((m) => {
@@ -124,9 +126,10 @@ export function RoutinePreview({
         null,
         snapshot,
         (msg) => {
-          if (!cancelled) setBocetoStatus(msg);
+          if (!cancelled) setBocetoProgress(msg);
         },
         {
+          locale,
           onExercise: (ex) => {
             if (cancelled || !ex.imageDataUrl) return;
             updateExercise(ex.id, { imageDataUrl: ex.imageDataUrl });
@@ -145,13 +148,12 @@ export function RoutinePreview({
           }
           return next;
         });
-        setBocetoStatus(
-          failedNames.length > 0
-            ? `${failedNames.length} ${tx(locale, "statusBocetosFail")}`
-            : null,
-        );
+        setBocetoProgress(null);
+        setBocetoFailed(failedNames.length);
       }).catch(() => {
         if (cancelled) return;
+        setBocetoProgress(null);
+        setBocetoFailed(pendingIds.length);
         setBusyMap((m) => {
           const next = { ...m };
           for (const id of pendingIds) {
@@ -271,7 +273,7 @@ export function RoutinePreview({
     try {
       await persist();
       const { publishRoutineClient } = await import("@/lib/publishClient");
-      const result = await publishRoutineClient(live, setShareMsg);
+      const result = await publishRoutineClient(live, setShareMsg, locale);
       if (!result.ok) {
         setShareMsg(
           result.error || tx(locale, "blobFail"),
@@ -289,14 +291,14 @@ export function RoutinePreview({
         try {
           await navigator.share({
             title: `ARMATUS · ${live.clientName}`,
-            text: `Rutina para ${live.clientName}`,
+            text: txFill(locale, "shareText", { name: live.clientName }),
             url,
           });
         } catch {
           /* user cancelled share sheet — fine */
         }
       }
-      setShareMsg(`Listo. Link listo para enviar:\n${url}`);
+      setShareMsg(txFill(locale, "shareReady", { url }));
     } catch (err) {
       setShareMsg(
         err instanceof Error ? err.message : tx(locale, "shareFail"),
@@ -313,7 +315,7 @@ export function RoutinePreview({
       await downloadRoutinePdf(live.clientName, live, viewMode, locale);
     } catch (err) {
       console.error(err);
-      const msg = err instanceof Error ? err.message : "Error desconocido";
+      const msg = err instanceof Error ? err.message : tx(locale, "unknownError");
       alert(`${tx(locale, "pdfFail")}\n${msg}`);
     } finally {
       setPdfBusy(false);
@@ -330,6 +332,7 @@ export function RoutinePreview({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          locale,
           exercise: { ...exercise, imageDataUrl: undefined },
           routineContext: {
             clientName: live.clientName,
@@ -375,6 +378,7 @@ export function RoutinePreview({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           forceAi: true,
+          locale,
           exercise: {
             name: exercise.name,
             nameEn: exercise.nameEn,
@@ -443,7 +447,13 @@ export function RoutinePreview({
         <div className="topbar__end">
           {live.coachName ? (
             <div className="credit-pill">
-              Coach <span>{live.coachName}</span>
+              {live.coachName.trim().toLowerCase() === "coach" ? (
+                <span>{live.coachName}</span>
+              ) : (
+                <>
+                  Coach <span>{live.coachName}</span>
+                </>
+              )}
             </div>
           ) : null}
           <LocaleToggle />
@@ -458,9 +468,12 @@ export function RoutinePreview({
             {tx(locale, "openCoachView")}
           </Link>
         </div>
-      ) : bocetoStatus ? (
+      ) : bocetoProgress || bocetoFailed > 0 ? (
         <div className="athlete-banner no-print" role="status">
-          <span>{bocetoStatus}</span>
+          <span>
+            {bocetoProgress ||
+              `${bocetoFailed} ${tx(locale, "statusBocetosFail")}`}
+          </span>
         </div>
       ) : null}
 
@@ -487,7 +500,9 @@ export function RoutinePreview({
 
           {live.coachName ? (
             <p className="hero__featuring">
-              <span className="hero__featuring-label">Coach</span>
+              {live.coachName.trim().toLowerCase() === "coach" ? null : (
+                <span className="hero__featuring-label">Coach</span>
+              )}
               <span className="hero__featuring-name">{live.coachName}</span>
             </p>
           ) : null}
@@ -643,7 +658,9 @@ export function RoutinePreview({
             {live.coachName ? (
               <div className="meta-chip">
                 <strong>{live.coachName}</strong>
-                <span>Coach</span>
+                {live.coachName.trim().toLowerCase() === "coach" ? null : (
+                  <span>Coach</span>
+                )}
               </div>
             ) : null}
           </div>
@@ -776,7 +793,7 @@ export function RoutinePreview({
           Coach Studio
           {live.coachName ? ` · ${live.coachName}` : ""}
           {" · "}
-          para {live.clientName}
+          {tx(locale, "footerFor")} {live.clientName}
         </p>
       </footer>
 

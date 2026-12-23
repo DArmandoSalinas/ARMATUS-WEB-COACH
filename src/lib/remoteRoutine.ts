@@ -1,4 +1,5 @@
 import { get, head, put, type BlobAccessType } from "@vercel/blob";
+import { tx, type Locale } from "./i18n";
 import type { Exercise, Routine } from "./types";
 
 function blobConfigured(): boolean {
@@ -88,17 +89,18 @@ export async function publishExerciseImage(params: {
   routineId: string;
   exerciseId: string;
   dataUrl: string;
+  locale?: Locale;
 }): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const locale = params.locale ?? "es";
   if (!blobConfigured()) {
     return {
       ok: false,
-      error:
-        "Falta BLOB_READ_WRITE_TOKEN. En Vercel Blob marca “Add a read-write token”.",
+      error: tx(locale, "apiBlobMissing"),
     };
   }
   try {
     const parsed = dataUrlToBuffer(params.dataUrl);
-    if (!parsed) return { ok: false, error: "Imagen inválida." };
+    if (!parsed) return { ok: false, error: tx(locale, "apiBadImage") };
     const ext = parsed.contentType.includes("jpeg") ? "jpg" : "png";
     const pathname = `routines/${params.routineId}/ex-${params.exerciseId}.${ext}`;
     const uploaded = await putWithAccess(
@@ -112,14 +114,17 @@ export async function publishExerciseImage(params: {
     };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "No se pudo subir la imagen.";
+      err instanceof Error ? err.message : tx(locale, "apiUploadFail");
     console.error("[remoteRoutine] image publish failed", err);
     return { ok: false, error: message };
   }
 }
 
 /** Upload lean routine JSON (images already replaced by remote URLs). */
-export async function publishRoutineJson(routine: Routine): Promise<{
+export async function publishRoutineJson(
+  routine: Routine,
+  locale: Locale = "es",
+): Promise<{
   ok: boolean;
   url?: string;
   error?: string;
@@ -127,15 +132,14 @@ export async function publishRoutineJson(routine: Routine): Promise<{
   if (!blobConfigured()) {
     return {
       ok: false,
-      error:
-        "Falta BLOB_READ_WRITE_TOKEN. En Vercel Blob marca “Add a read-write token”.",
+      error: tx(locale, "apiBlobMissing"),
     };
   }
 
   if (routine.exercises.some((ex) => ex.imageDataUrl?.startsWith("data:"))) {
     return {
       ok: false,
-      error: "Quedan imágenes locales sin subir. Reintenta Compartir.",
+      error: tx(locale, "apiLocalImages"),
     };
   }
 
@@ -152,7 +156,7 @@ export async function publishRoutineJson(routine: Routine): Promise<{
     return { ok: true, url: uploaded.url };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "No se pudo publicar la rutina.";
+      err instanceof Error ? err.message : tx(locale, "apiPublishFail");
     console.error("[remoteRoutine] json publish failed", err);
     return { ok: false, error: message };
   }

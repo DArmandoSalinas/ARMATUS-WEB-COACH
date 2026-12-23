@@ -101,6 +101,9 @@ const es = {
   needExercises: "Añade al menos un ejercicio con nombre.",
   needWeek: "Marca al menos un día de entreno con enfoque. El plan cubre la semana.",
   activateFail: "No se pudo activar la cuenta de coach.",
+  needEmail: "Escribe tu email.",
+  needPassword: "Escribe tu contraseña.",
+  needPasswordRegister: "Usa al menos 10 caracteres, con letra y número.",
   prescribedVsActual: "Prescrito vs. real",
   pvaAdherence: "Adherencia al plan",
   pvaEmpty: "Aún no hay comparación de sesiones en esta ventana.",
@@ -136,6 +139,7 @@ const es = {
   inactive7d: "Sin sesiones en 7d",
   lowAdherence: "Adherencia baja",
   notedAt: "Actualizada",
+  unnamedAthlete: "Atleta",
 } as const;
 
 const en: { [K in keyof typeof es]: string } = {
@@ -239,6 +243,9 @@ const en: { [K in keyof typeof es]: string } = {
   needExercises: "Add at least one named exercise.",
   needWeek: "Give at least one training day a focus. The plan covers the week.",
   activateFail: "Could not activate the coach account.",
+  needEmail: "Enter your email.",
+  needPassword: "Enter your password.",
+  needPasswordRegister: "Use at least 10 characters, with a letter and a number.",
   prescribedVsActual: "Prescribed vs. actual",
   pvaAdherence: "Plan adherence",
   pvaEmpty: "No session comparison in this window yet.",
@@ -274,6 +281,7 @@ const en: { [K in keyof typeof es]: string } = {
   inactive7d: "No sessions in 7d",
   lowAdherence: "Low adherence",
   notedAt: "Updated",
+  unnamedAthlete: "Athlete",
 };
 
 export type PortalCopyKey = keyof typeof es;

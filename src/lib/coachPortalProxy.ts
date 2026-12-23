@@ -32,7 +32,10 @@ export function joinPortalTarget(
   pathSegments: string[],
   search: string,
 ): string {
-  const path = pathSegments.map(encodeURIComponent).join("/");
+  const path = pathSegments
+    .filter((segment) => segment && segment !== "." && segment !== "..")
+    .map(encodeURIComponent)
+    .join("/");
   const qs = search.startsWith("?") ? search : search ? `?${search}` : "";
   return `${baseUrl.replace(/\/+$/, "")}/${path}${qs}`;
 }
