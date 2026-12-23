@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useLocale } from "@/components/LocaleToggle";
 import { displayShared, injuryListLabel } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
-import { athleteAttention } from "@/lib/coachPortalReport";
+import { formatAthleteGoal } from "@/lib/coachPortalPhase";
+import { athleteAttention, rosterHasCheckin } from "@/lib/coachPortalReport";
 import type { LinkedAthlete } from "@/lib/coachPortalTypes";
 
 function formatPct(value: number): string {
@@ -29,15 +30,15 @@ function lastWorkoutLabel(
 
 function readinessLabel(athlete: LinkedAthlete, locale: "es" | "en"): string {
   if (athlete.readiness === null) return displayShared(null, locale);
+  if (!rosterHasCheckin(athlete.readiness)) return portalTx(locale, "noCheckins");
   const checkin = athlete.readiness.last_checkin;
   if (checkin?.readiness) return checkin.readiness;
-  const sleep = checkin?.sleep_hours ?? athlete.readiness.sleep_hours;
-  const stress = athlete.readiness.stress_level;
+  const sleep = checkin?.sleep_hours;
   const bits = [
     sleep != null ? `${sleep}h` : null,
-    stress || null,
+    checkin?.energy != null ? String(checkin.energy) : null,
   ].filter(Boolean);
-  return bits.join(" · ") || "—";
+  return bits.join(" · ") || portalTx(locale, "noCheckins");
 }
 
 export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
@@ -63,7 +64,7 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
                   {athlete.name?.trim() || `Athlete ${athlete.athlete_id}`}
                 </h2>
                 <p className="coach-card__goal">
-                  {athlete.goal?.trim() || portalTx(locale, "noGoal")}
+                  {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
                 </p>
               </div>
               <div className="coach-card__pills">

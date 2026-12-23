@@ -4,7 +4,12 @@ import {
   applyCoachNoteToReport,
   athleteAttention,
   clampCoachNote,
+  displayPvaAdherence,
+  formatActualLoad,
+  formatActualReps,
   normalizePrescribedVsActual,
+  reportHasCheckins,
+  rosterHasCheckin,
   sessionLogId,
 } from "./coachPortalReport";
 import type { AthleteReport, LinkedAthlete } from "./coachPortalTypes";
@@ -46,6 +51,7 @@ describe("normalizePrescribedVsActual", () => {
           status: "partial",
           log_id: 91,
           coach_notes: "Keep RDL honest.",
+          coach_note: null,
           exercises: [
             {
               name: "RDL",
@@ -54,6 +60,7 @@ describe("normalizePrescribedVsActual", () => {
               prescribed_weight: 80,
               actual_sets: 3,
               actual_reps: 18,
+              actual_set_reps: [6, 6, 6],
               actual_top_weight: 82.5,
               status: "hit",
             },
@@ -64,9 +71,98 @@ describe("normalizePrescribedVsActual", () => {
     assert.ok(next);
     assert.equal(next?.partial_sessions, 1);
     assert.equal(next?.sessions[0]?.title, "Hinge day");
-    assert.equal(next?.sessions[0]?.coach_note, "Keep RDL honest.");
+    assert.equal(next?.sessions[0]?.assignment_note, "Keep RDL honest.");
+    assert.equal(next?.sessions[0]?.coach_note, null);
     assert.equal(next?.sessions[0]?.exercises[0]?.actual_weight, 82.5);
     assert.equal(next?.sessions[0]?.exercises[0]?.prescribed_unit, "kg");
+    assert.deepEqual(next?.sessions[0]?.exercises[0]?.actual_set_reps, [6, 6, 6]);
+  });
+});
+
+describe("actual reps formatting", () => {
+  it("shows per-set reps instead of a summed total", () => {
+    assert.equal(
+      formatActualReps({
+        actual_sets: 3,
+        actual_reps: 23,
+        actual_set_reps: [8, 8, 7],
+        prescribed_reps: "8",
+      }),
+      "8/8/7",
+    );
+    assert.equal(
+      formatActualLoad({
+        actual_sets: 3,
+        actual_reps: 23,
+        actual_set_reps: [8, 8, 7],
+        actual_weight: 60,
+        prescribed_reps: "8",
+        prescribed_unit: "kg",
+      }),
+      "3×8/8/7 @ 60 kg",
+    );
+  });
+
+  it("falls back to average per set when only a summed total is present", () => {
+    assert.equal(
+      formatActualReps({
+        actual_sets: 3,
+        actual_reps: 23,
+        prescribed_reps: "8",
+      }),
+      "7.7",
+    );
+    assert.equal(
+      formatActualLoad({
+        actual_sets: 3,
+        actual_reps: 24,
+        actual_weight: 60,
+        prescribed_reps: "8",
+        prescribed_unit: "kg",
+      }),
+      "3×8 @ 60 kg",
+    );
+  });
+});
+
+describe("adherence and readiness display", () => {
+  it("does not show 100% when the only prescribed session is partial", () => {
+    const pva = normalizePrescribedVsActual({
+      adherence_pct: 100,
+      prescribed_sessions: 1,
+      completed_sessions: 0,
+      partial_sessions: 1,
+      missed_sessions: 0,
+      sessions: [
+        {
+          date: "2026-12-22",
+          title: "Bench",
+          status: "partial",
+          exercises: [],
+        },
+      ],
+    });
+    assert.ok(pva);
+    assert.equal(displayPvaAdherence(pva!), 50);
+  });
+
+  it("treats zero check-ins as empty readiness", () => {
+    assert.equal(reportHasCheckins({ checkin_count: 0 }), false);
+    assert.equal(reportHasCheckins({ checkin_count: 2 }), true);
+    assert.equal(rosterHasCheckin({ sleep_hours: 7, stress_level: "Moderate", last_checkin: null }), false);
+    assert.equal(
+      rosterHasCheckin({
+        sleep_hours: 7,
+        stress_level: "Moderate",
+        last_checkin: {
+          date: "2026-12-20",
+          energy: 6,
+          sleep_hours: 7,
+          readiness: "ready",
+        },
+      }),
+      true,
+    );
   });
 });
 

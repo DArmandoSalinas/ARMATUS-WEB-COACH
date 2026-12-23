@@ -19,7 +19,11 @@ import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
 import { CoachToast } from "./CoachToast";
-import { useCoachPortalClient, useCoachToken } from "./useCoachPortal";
+import {
+  useCoachPortalClient,
+  useCoachSessionReady,
+  useCoachToken,
+} from "./useCoachPortal";
 
 function CoachDashboard({ token }: { token: string }) {
   const locale = useLocale();
@@ -158,6 +162,7 @@ function CoachDashboard({ token }: { token: string }) {
 export function CoachPortalApp() {
   const locale = useLocale();
   const token = useCoachToken();
+  const sessionReady = useCoachSessionReady();
   const client = useCoachPortalClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,7 +191,7 @@ export function CoachPortalApp() {
     <main className="relative z-10 flex min-h-dvh flex-col">
       <SiteTopbar
         end={
-          token ? (
+          sessionReady && token ? (
             <button
               type="button"
               className="btn btn--ghost coach-signout"
@@ -206,7 +211,12 @@ export function CoachPortalApp() {
       />
 
       <div className="coach-shell">
-        {!token ? (
+        {!sessionReady ? (
+          <div className="coach-boot">
+            <div className="loading-core" />
+            <p>{portalTx(locale, "loading")}</p>
+          </div>
+        ) : !token ? (
           <CoachAuthForm busy={busy} error={error} onSubmit={handleAuth} />
         ) : (
           <CoachDashboard key={token} token={token} />

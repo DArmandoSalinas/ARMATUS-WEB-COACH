@@ -5,7 +5,10 @@ import { CoachPortalError } from "./coachPortalErrors";
 import {
   buildWeeklyPlanPayload,
   buildWorkoutPayload,
+  displayDayFocus,
+  emptyWeekDraft,
   normalizeInviteCode,
+  weekdayLabel,
 } from "./coachPortalPlan";
 import { displayShared, privateLabel } from "./coachPortalConsent";
 import { portalPathAllowed } from "./coachPortalProxy";
@@ -136,6 +139,21 @@ describe("coach portal client", () => {
     assert.match(posted.plan_text, /```schedule/);
     assert.match(posted.plan_text, /"Monday"/);
     assert.match(posted.plan_text, /"Friday"/);
+  });
+
+  it("keeps English weekday keys in the weekly plan payload", () => {
+    const days = emptyWeekDraft().map((day) =>
+      day.day === "Sunday"
+        ? { ...day, focus: "Descanso" }
+        : { ...day, focus: day.focus || "Push" },
+    );
+    const payload = buildWeeklyPlanPayload({ notes: "", days });
+    assert.match(payload.plan_text, /"Monday"/);
+    assert.match(payload.plan_text, /"Sunday"/);
+    assert.match(payload.plan_text, /"Rest"/);
+    assert.doesNotMatch(payload.plan_text, /Lunes|Domingo|Descanso/);
+    assert.equal(weekdayLabel("es", "Monday"), "Lunes");
+    assert.equal(displayDayFocus("es", { type: "Rest", focus: "Rest" }), "Descanso");
   });
 
   it("requests the selected report window", async () => {

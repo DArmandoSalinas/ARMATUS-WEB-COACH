@@ -65,3 +65,17 @@ export function subscribeCoachSession(onChange: () => void) {
     window.removeEventListener("storage", wrap);
   };
 }
+
+export type CoachAthleteGate = "wait" | "redirect" | "allow";
+
+/** Wait for the client token read before sending a signed-in coach away. */
+export function coachAthleteRouteGate(input: {
+  sessionReady: boolean;
+  token: string | null;
+  athleteId: string;
+}): CoachAthleteGate {
+  if (!input.sessionReady) return "wait";
+  const id = Number(input.athleteId);
+  if (!input.token || !Number.isFinite(id)) return "redirect";
+  return "allow";
+}

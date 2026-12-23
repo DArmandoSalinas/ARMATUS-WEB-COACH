@@ -15,6 +15,27 @@ export function useCoachToken(): string | null {
   return useSyncExternalStore(subscribeCoachSession, readCoachToken, serverToken);
 }
 
+function subscribeSessionReady() {
+  return () => undefined;
+}
+
+function clientSessionReady(): boolean {
+  return true;
+}
+
+function serverSessionReady(): boolean {
+  return false;
+}
+
+/** False during SSR/hydration so a stored JWT is not treated as signed-out. */
+export function useCoachSessionReady(): boolean {
+  return useSyncExternalStore(
+    subscribeSessionReady,
+    clientSessionReady,
+    serverSessionReady,
+  );
+}
+
 export function useCoachPortalClient() {
   const token = useCoachToken();
   return useMemo(

@@ -1,6 +1,48 @@
 import type { Locale } from "./i18n";
 import type { ReportPlan } from "./coachPortalTypes";
 
+const GOAL_EN: Record<string, string> = {
+  strength: "Strength",
+  hypertrophy: "Hypertrophy",
+  "build muscle": "Build muscle",
+  build_muscle: "Build muscle",
+  "lose weight": "Lose weight",
+  lose_weight: "Lose weight",
+  fat_loss: "Fat loss",
+  "fat loss": "Fat loss",
+  "improve endurance": "Improve endurance",
+  improve_endurance: "Improve endurance",
+  endurance: "Endurance",
+  "increase flexibility": "Increase flexibility",
+  increase_flexibility: "Increase flexibility",
+  flexibility: "Flexibility",
+  "general fitness": "General fitness",
+  general_fitness: "General fitness",
+  "sport performance": "Sport performance",
+  sport_performance: "Sport performance",
+};
+
+const GOAL_ES: Record<string, string> = {
+  strength: "Fuerza",
+  hypertrophy: "Hipertrofia",
+  "build muscle": "Ganar músculo",
+  build_muscle: "Ganar músculo",
+  "lose weight": "Perder peso",
+  lose_weight: "Perder peso",
+  fat_loss: "Pérdida de grasa",
+  "fat loss": "Pérdida de grasa",
+  "improve endurance": "Mejorar resistencia",
+  improve_endurance: "Mejorar resistencia",
+  endurance: "Resistencia",
+  "increase flexibility": "Ganar flexibilidad",
+  increase_flexibility: "Ganar flexibilidad",
+  flexibility: "Flexibilidad",
+  "general fitness": "Fitness general",
+  general_fitness: "Fitness general",
+  "sport performance": "Rendimiento deportivo",
+  sport_performance: "Rendimiento deportivo",
+};
+
 const EN: Record<string, string> = {
   hypertrophy_accumulation: "Hypertrophy accumulation",
   hypertrophy: "Hypertrophy",
@@ -69,4 +111,32 @@ export function formatOverloadPhase(
   if (mapped) return mapped;
   if (!text.includes("_")) return text;
   return titleCasePhase(text);
+}
+
+/** Localize stored athlete goal values such as `strength` or `Build muscle`. */
+export function formatAthleteGoal(
+  raw: string | null | undefined,
+  locale: Locale,
+): string | null {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  const key = phaseKey(text);
+  const mapped = (locale === "es" ? GOAL_ES : GOAL_EN)[key] ??
+    (locale === "es" ? GOAL_ES : GOAL_EN)[text.toLowerCase()];
+  if (mapped) return mapped;
+  const phase = (locale === "es" ? ES : EN)[key];
+  if (phase) return phase;
+  return text;
+}
+
+export function formatPlanSummary(
+  plan: ReportPlan | null | undefined,
+  locale: Locale,
+  copy: { activePlan: string; noPlan: string },
+): string {
+  if (!plan) return copy.noPlan;
+  if (!plan.has_plan) return copy.noPlan;
+  const phase = formatOverloadPhase(plan.phase, locale, plan);
+  if (phase && phase !== "—") return phase;
+  return copy.activePlan;
 }

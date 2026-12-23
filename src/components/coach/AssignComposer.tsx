@@ -6,9 +6,11 @@ import { portalTx } from "@/lib/coachPortalCopy";
 import {
   buildWeeklyPlanPayload,
   buildWorkoutPayload,
+  displayDayFocus,
   emptyWeekDraft,
   emptyWorkoutExercises,
   todayIsoDate,
+  weekdayLabel,
   weeklyPlanReady,
   workoutPayloadReady,
 } from "@/lib/coachPortalPlan";
@@ -24,13 +26,15 @@ export function AssignComposer({
   planAllowed,
   busy,
   onAssign,
+  initialMode = "workout",
 }: {
   planAllowed: boolean;
   busy: boolean;
   onAssign: (payload: AssignPlanPayload) => Promise<void>;
+  initialMode?: Mode;
 }) {
   const locale = useLocale();
-  const [mode, setMode] = useState<Mode>("workout");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [title, setTitle] = useState("");
   const [focus, setFocus] = useState("");
   const [notes, setNotes] = useState("");
@@ -217,7 +221,7 @@ export function AssignComposer({
           <div className="coach-week">
             {days.map((day, index) => (
               <div key={day.day} className="coach-week__row">
-                <strong>{day.day}</strong>
+                <strong>{weekdayLabel(locale, day.day)}</strong>
                 <label className="coach-field">
                   <span>{portalTx(locale, "dayType")}</span>
                   <select
@@ -238,7 +242,7 @@ export function AssignComposer({
                 <label className="coach-field">
                   <span>{portalTx(locale, "dayFocus")}</span>
                   <input
-                    value={day.focus}
+                    value={displayDayFocus(locale, day)}
                     onChange={(e) => patchDay(index, { focus: e.target.value })}
                   />
                 </label>
