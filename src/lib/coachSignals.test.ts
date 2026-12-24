@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildWorkoutPayload, exercisesFromTemplate, weekFromTemplate } from "./coachPortalPlan";
+import { byPriority, signalView, statusCounts, statusOf } from "./coachSignals";
+import type { LinkedAthlete } from "./coachPortalTypes";
+
+const row = (id: number, status?: string) =>
+  ({ athlete_id: id, name: String(id), status, signals: [] }) as unknown as LinkedAthlete;
+
+describe("coach signals", () => {
+  it("puts whoever needs the coach first on top", () => {
+    const list = [row(1, "on_track"), row(2, "watch"), row(3, "attention"), row(4)];
+    assert.deepEqual(byPriority(list).map((a) => a.athlete_id), [3, 2, 4, 1]);
+    assert.deepEqual(statusCounts(list).map((c) => c.status), ["attention", "watch", "quiet", "on_track"]);
+    assert.equal(statusOf(row(5, "something_new")), "quiet");
+  });
+
+  it("writes singular and plural in both languages, and skips unknown codes", () => {
+    const note = (count: number) => ({ code: "needs_note", tone: "todo" as const, params: { count } });
+    assert.equal(signalView(note(1), "es")?.text, "1 sesión espera tu nota");
+    assert.equal(signalView(note(3), "en")?.text, "3 sessions are waiting for your note");
+    assert.equal(signalView({ code: "future", tone: "good" }, "es"), null);
+  });
+});
+
+describe("starting points", () => {
+  it("repeats a session with the next load and never sends the last one", () => {
+    const rows = exercisesFromTemplate({
+      title: "Torso",
+      date: "2026-12-20",
+      exercises: [{ name: "Press", sets: 3, reps: "8", weight_kg: 82.5, last_weight_kg: 80, last_reps: 8 }],
+    });
+    const payload = buildWorkoutPayload({ title: "Torso", focus: "", notes: "", scheduled_date: "2026-12-24", exercises: rows });
+    assert.deepEqual(payload.workout.main, [{ name: "Press", sets: 3, reps: "8", target_weight_kg: 82.5 }]);
+  });
+
+  it("loads the current week in kilograms and keeps rest days", () => {
+    const week = weekFromTemplate([
+      {
+        day: "Monday", type: "Training", focus: "Upper", muscles: "Chest", rest: false,
+        exercises: [{ name: "Bench", sets: 4, reps: "6", target_weight: 135, unit: "lb" }],
+      },
+    ]);
+    assert.equal(week[0].exercises?.[0].weight, "61");
+    assert.equal(week[1].type, "Rest");
+  });
+});

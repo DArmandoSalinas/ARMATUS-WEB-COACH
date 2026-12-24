@@ -1,0 +1,162 @@
+"use client";
+
+import { useLocale } from "@/components/LocaleToggle";
+import { portalTx } from "@/lib/coachPortalCopy";
+import { formatDay } from "@/lib/coachPortalDates";
+import { kg, signalViews } from "@/lib/coachSignals";
+import type { AthleteReport, LiftTrend, WeekRhythm } from "@/lib/coachPortalTypes";
+
+function scrollToId(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/** The few things to act on, before any numbers. */
+export function FocusCard({ report }: { report: AthleteReport }) {
+  const locale = useLocale();
+  const views = signalViews(report.signals, locale);
+  if (!views.length) return null;
+  return (
+    <section className="coach-block coach-focus" aria-labelledby="coach-focus-title">
+      <h2 id="coach-focus-title">{portalTx(locale, "focusTitle")}</h2>
+      <ul>
+        {views.map((view) => (
+          <li key={view.code} className={`coach-focus__item coach-focus__item--${view.tone}`}>
+            <div>
+              <strong>{view.text}</strong>
+              <p>{view.next}</p>
+            </div>
+            {view.action ? (
+              <button
+                type="button"
+                className="btn btn--soft"
+                onClick={() => scrollToId(view.action === "assign" ? "assign" : "sessions")}
+              >
+                {portalTx(locale, view.action === "assign" ? "goAssign" : "goSessions")}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const lo = Math.min(...values);
+  const span = Math.max(...values) - lo;
+  const pts = values.map((v, i) => [
+    4 + (i * 92) / (values.length - 1),
+    span ? 26 - ((v - lo) / span) * 20 : 16,
+  ]);
+  const [x, y] = pts[pts.length - 1];
+  return (
+    <svg className="coach-spark" viewBox="0 0 100 32" aria-hidden="true">
+      <polyline points={pts.map((p) => p.join(",")).join(" ")} />
+      <circle cx={x} cy={y} r="3.5" />
+    </svg>
+  );
+}
+
+function changeLabel(change: number, locale: "es" | "en"): string {
+  const sign = change > 0 ? "+" : change < 0 ? "−" : "";
+  return `${sign}${kg(Math.abs(change), locale)}%`;
+}
+
+export function LiftTrends({ lifts }: { lifts: LiftTrend[] | null | undefined }) {
+  const locale = useLocale();
+  if (!lifts) return null;
+  return (
+    <article className="coach-block">
+      <h3>{portalTx(locale, "liftsTitle")}</h3>
+      <p className="coach-help">{portalTx(locale, "liftsHelp")}</p>
+      {lifts.length === 0 ? (
+        <p className="coach-empty">{portalTx(locale, "liftsEmpty")}</p>
+      ) : (
+        <ul className="coach-lifts">
+          {lifts.map((lift) => {
+            const change = lift.change_pct ?? 0;
+            const tone = lift.stalled ? "warn" : change >= 1 ? "good" : "flat";
+            return (
+              <li key={lift.key} className={`coach-lift coach-lift--${tone}`}>
+                <div className="coach-lift__name">
+                  <strong>{lift.name}</strong>
+                  <span>
+                    {lift.stalled ? portalTx(locale, "liftStalled") : changeLabel(change, locale)}
+                    {" · "}
+                    {lift.sessions} {portalTx(locale, "liftSessions")}
+                  </span>
+                </div>
+                <Sparkline values={lift.points.map((p) => p.e1rm)} />
+                <dl>
+                  <div>
+                    <dt>{portalTx(locale, "liftLast")}</dt>
+                    <dd className="tabular-nums">
+                      {kg(lift.last.weight_kg, locale)} kg × {lift.last.reps}
+                    </dd>
+                  </div>
+                  {lift.next ? (
+                    <div>
+                      <dt>{portalTx(locale, "liftNext")}</dt>
+                      <dd className="tabular-nums">
+                        {kg(lift.next.weight_kg, locale)} kg × {lift.next.reps}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+export function WeeklyRhythm({
+  weeks,
+  goal,
+}: {
+  weeks: WeekRhythm[] | null | undefined;
+  goal: number | null;
+}) {
+  const locale = useLocale();
+  if (!weeks?.length || !weeks.some((w) => w.sessions)) return null;
+  const top = Math.max(goal ?? 0, ...weeks.map((w) => w.sessions), 1);
+  return (
+    <article className="coach-block">
+      <h3>{portalTx(locale, "rhythmTitle")}</h3>
+      <p className="coach-help">
+        {goal
+          ? portalTx(locale, "rhythmHelp").replace("{n}", String(goal))
+          : portalTx(locale, "rhythmHelpNoGoal")}
+      </p>
+      <ol className="coach-rhythm">
+        {weeks.map((week, i) => {
+          const met = goal ? week.sessions >= goal : week.sessions > 0;
+          const now = i === weeks.length - 1;
+          return (
+            <li
+              key={week.week_start}
+              className={met ? "is-met" : undefined}
+              aria-label={`${formatDay(week.week_start, locale)}: ${week.sessions}`}
+            >
+              <span className="coach-rhythm__n tabular-nums">{week.sessions}</span>
+              <span className="coach-rhythm__bar">
+                <span style={{ height: `${(week.sessions / top) * 100}%` }} />
+              </span>
+              <span className="coach-rhythm__label tabular-nums">
+                {now
+                  ? portalTx(locale, "rhythmNow")
+                  : new Date(`${week.week_start}T12:00:00`).toLocaleDateString(
+                      locale === "en" ? "en-US" : "es-MX",
+                      { day: "numeric", month: "short" },
+                    )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </article>
+  );
+}

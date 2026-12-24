@@ -2,7 +2,9 @@ import type { Locale } from "./i18n";
 import type {
   AssignWeeklyPlanPayload,
   AssignWorkoutPayload,
+  SessionTemplate,
   WeekDayDraft,
+  WeekTemplateDay,
   Weekday,
   WorkoutExerciseDraft,
 } from "./coachPortalTypes";
@@ -79,6 +81,45 @@ export function inviteCodeReady(raw: string): boolean {
 
 export function emptyWorkoutExercises(): WorkoutExerciseDraft[] {
   return [{ name: "", sets: 3, reps: "8", weight: "" }];
+}
+
+/** Loads travel as text because the field accepts "62,5". */
+export function exercisesFromTemplate(template: SessionTemplate): WorkoutExerciseDraft[] {
+  return template.exercises.map((ex) => ({
+    name: ex.name,
+    sets: ex.sets,
+    reps: ex.reps,
+    weight: ex.weight_kg == null ? "" : String(ex.weight_kg),
+    last: { weight_kg: ex.last_weight_kg, reps: ex.last_reps },
+  }));
+}
+
+const LB_TO_KG = 0.45359237;
+
+export function weekFromTemplate(template: WeekTemplateDay[]): WeekDayDraft[] {
+  return emptyWeekDraft().map((blank) => {
+    const row = template.find((d) => d.day === blank.day);
+    if (!row || row.rest) return { ...blank, type: "Rest", focus: "Rest" };
+    return {
+      day: blank.day,
+      type: "Training",
+      focus: row.focus,
+      muscles: row.muscles,
+      exercises: row.exercises.map((ex) => {
+        const pounds = /^lbs?$/i.test(ex.unit ?? "");
+        const load =
+          ex.target_weight == null
+            ? null
+            : Math.round(ex.target_weight * (pounds ? LB_TO_KG : 1) * 2) / 2;
+        return {
+          name: ex.name,
+          sets: ex.sets ?? 3,
+          reps: ex.reps ?? "8",
+          weight: load ? String(load) : "",
+        };
+      }),
+    };
+  });
 }
 
 const REST_BY_DEFAULT = new Set<Weekday>(["Wednesday", "Saturday", "Sunday"]);

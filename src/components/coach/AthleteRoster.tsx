@@ -1,13 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
-import { displayShared, injuryListLabel } from "@/lib/coachPortalConsent";
+import { displayShared } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
+import { todayIsoDate } from "@/lib/coachPortalPlan";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
-import { athleteAttention, readinessLevel, rosterHasCheckin } from "@/lib/coachPortalReport";
-import type { LinkedAthlete } from "@/lib/coachPortalTypes";
+import { readinessLevel, rosterHasCheckin } from "@/lib/coachPortalReport";
+import {
+  byPriority,
+  signalViews,
+  STATUS_LABEL,
+  statusCounts,
+  statusOf,
+} from "@/lib/coachSignals";
+import type { CoachStatus, LinkedAthlete } from "@/lib/coachPortalTypes";
 
 function formatPct(value: number, locale: "es" | "en"): string {
   return `${value.toLocaleString(locale === "en" ? "en-US" : "es-MX", {
@@ -50,22 +59,74 @@ function readinessLabel(athlete: LinkedAthlete, locale: "es" | "en"): string {
   return bits.join(" · ") || portalTx(locale, "noCheckins");
 }
 
+/** The last seven days, oldest first, with today at the end. */
+function WeekDots({ days, locale }: { days: string[]; locale: "es" | "en" }) {
+  const trained = new Set(days);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6 + i);
+    return {
+      iso: todayIsoDate(d),
+      letter: d.toLocaleDateString(locale === "en" ? "en-US" : "es-MX", { weekday: "narrow" }),
+    };
+  });
+  return (
+    <div
+      className="coach-dots"
+      role="img"
+      aria-label={`${portalTx(locale, "trainedDays")}: ${trained.size}`}
+    >
+      {week.map((day) => (
+        <span key={day.iso} className={trained.has(day.iso) ? "is-on" : undefined}>
+          {day.letter}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
   const locale = useLocale();
+  const [filter, setFilter] = useState<CoachStatus | "all">("all");
 
   if (athletes.length === 0) {
     return <p className="coach-empty">{portalTx(locale, "rosterEmpty")}</p>;
   }
 
+  const counts = statusCounts(athletes);
+  // The chosen group can empty out after a refresh; show everyone then.
+  const active = counts.some((row) => row.status === filter) ? filter : "all";
+  const visible = byPriority(athletes).filter(
+    (row) => active === "all" || statusOf(row) === active,
+  );
+  const chip = (key: CoachStatus | "all", label: string, count: number) => (
+    <button
+      key={key}
+      type="button"
+      className={`coach-chip${active === key ? " is-on" : ""}`}
+      aria-pressed={active === key}
+      onClick={() => setFilter(key)}
+    >
+      {label} <span className="tabular-nums">{count}</span>
+    </button>
+  );
+
   return (
+    <>
+    {counts.length > 1 ? (
+      <div className="coach-auth__tabs coach-filter" role="group" aria-label={portalTx(locale, "filterLabel")}>
+        {chip("all", portalTx(locale, "filterAll"), athletes.length)}
+        {counts.map((row) => chip(row.status, STATUS_LABEL[locale][row.status], row.count))}
+      </div>
+    ) : null}
     <div className="coach-roster">
-      {athletes.map((athlete) => {
-        const injuryOn = athlete.injury_flag === true;
-        const attention = athleteAttention(athlete);
+      {visible.map((athlete) => {
+        const status = statusOf(athlete);
+        const views = signalViews(athlete.signals, locale);
         return (
           <article
             key={athlete.athlete_id}
-            className={`coach-card${attention ? " coach-card--attention" : ""}`}
+            className={`coach-card coach-card--${status}`}
           >
             <div className="coach-card__head">
               <div>
@@ -77,29 +138,26 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
                   {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
                 </p>
               </div>
-              <div className="coach-card__pills">
-                {attention ? (
-                  <span className="coach-pill coach-pill--attention">
-                    {portalTx(locale, "needsCheckIn")}: {" "}
-                    {portalTx(
-                      locale,
-                      attention.kind === "inactive" ? "inactive7d" : "lowAdherence",
-                    )}
-                  </span>
-                ) : null}
-                {athlete.injury_flag === null ? (
-                  <span className="coach-pill coach-pill--muted">
-                    {displayShared(null, locale)}
-                  </span>
-                ) : injuryOn ? (
-                  <span className="coach-pill coach-pill--alert">
-                    {portalTx(locale, "injuryAlert")}
-                  </span>
-                ) : (
-                  <span className="coach-pill">{portalTx(locale, "noInjury")}</span>
-                )}
-              </div>
+              <span className={`coach-pill coach-pill--status-${status}`}>
+                {status === "quiet" && !athlete.consent.logs
+                  ? portalTx(locale, "statusPrivate")
+                  : STATUS_LABEL[locale][status]}
+              </span>
             </div>
+
+            {views.length ? (
+              <ul className="coach-signals">
+                {views.slice(0, 3).map((view) => (
+                  <li key={view.code} className={`coach-signal coach-signal--${view.tone}`}>
+                    {view.text}
+                  </li>
+                ))}
+              </ul>
+            ) : status === "on_track" ? (
+              <p className="coach-help">{portalTx(locale, "goodToGo")}</p>
+            ) : null}
+
+            {athlete.trained_days ? <WeekDots days={athlete.trained_days} locale={locale} /> : null}
 
             <dl className="coach-metrics">
               <div>
@@ -126,12 +184,6 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
               </div>
             </dl>
 
-            {athlete.injury_flag ? (
-              <p className="coach-card__injury">
-                {injuryListLabel(athlete.injuries, locale)}
-              </p>
-            ) : null}
-
             <Link
               href={`/coach/${athlete.athlete_id}`}
               className="btn btn--soft coach-card__open"
@@ -142,5 +194,6 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
         );
       })}
     </div>
+    </>
   );
 }

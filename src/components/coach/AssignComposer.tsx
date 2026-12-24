@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { formatDay } from "@/lib/coachPortalDates";
+import { kg } from "@/lib/coachSignals";
 import {
   blankTrainingDays,
   buildWeeklyPlanPayload,
@@ -10,15 +12,19 @@ import {
   displayDayFocus,
   emptyWeekDraft,
   emptyWorkoutExercises,
+  exercisesFromTemplate,
   isRestFocus,
   todayIsoDate,
   weekdayLabel,
+  weekFromTemplate,
   weeklyPlanReady,
   workoutPayloadReady,
 } from "@/lib/coachPortalPlan";
 import type {
   AssignPlanPayload,
+  SessionTemplate,
   WeekDayDraft,
+  WeekTemplateDay,
   WorkoutExerciseDraft,
 } from "@/lib/coachPortalTypes";
 
@@ -47,7 +53,14 @@ function ExerciseRows({
           {rows.map((ex, index) => (
             <div key={index} className="coach-ex-row">
               <label className="coach-field coach-ex-row__name">
-                <span>{portalTx(locale, "exercise")}</span>
+                <span>
+                  {portalTx(locale, "exercise")}
+                  {ex.last ? (
+                    <em className="coach-ex-row__last tabular-nums">
+                      {portalTx(locale, "lastTime")}: {kg(ex.last.weight_kg, locale)} kg × {ex.last.reps}
+                    </em>
+                  ) : null}
+                </span>
                 <input
                   value={ex.name}
                   maxLength={120}
@@ -117,7 +130,12 @@ export function AssignComposer({
   busy,
   onAssign,
   initialMode = "workout",
+  templates = [],
+  weekTemplate = null,
 }: {
+  /** Recent sessions to repeat with progression. */
+  templates?: SessionTemplate[] | null;
+  weekTemplate?: WeekTemplateDay[] | null;
   planAllowed: boolean;
   busy: boolean;
   /** Resolves true once the server saved it; the form then starts clean. */
@@ -137,6 +155,20 @@ export function AssignComposer({
   const [weekNotes, setWeekNotes] = useState("");
   const [days, setDays] = useState<WeekDayDraft[]>(emptyWeekDraft());
   const [hint, setHint] = useState<string | null>(null);
+  const [source, setSource] = useState<string>("blank");
+
+  function pickTemplate(template: SessionTemplate | null) {
+    setHint(null);
+    setSource(template ? template.title : "blank");
+    setTitle(template?.title ?? "");
+    setExercises(template ? exercisesFromTemplate(template) : emptyWorkoutExercises());
+  }
+
+  function pickCurrentWeek(on: boolean) {
+    setHint(null);
+    setDays(on && weekTemplate ? weekFromTemplate(weekTemplate) : emptyWeekDraft());
+    setSource(on ? "week" : "blank");
+  }
 
   function patchDay(index: number, partial: Partial<WeekDayDraft>) {
     setHint(null);
@@ -181,6 +213,7 @@ export function AssignComposer({
       setNotes("");
       setDate(todayIsoDate());
       setExercises(emptyWorkoutExercises());
+      setSource("blank");
     }
   }
 
@@ -206,6 +239,7 @@ export function AssignComposer({
       setWeekTitle("");
       setWeekNotes("");
       setDays(emptyWeekDraft());
+      setSource("blank");
     }
   }
 
@@ -226,12 +260,36 @@ export function AssignComposer({
       className={`coach-chip${mode === value ? " is-on" : ""}`}
       onClick={() => {
         setMode(value);
+        setSource("blank");
         setHint(null);
       }}
     >
       {label}
     </button>
   );
+
+  const start = (key: string, label: string, meta: string, onPick: () => void) => (
+    <button
+      key={key}
+      type="button"
+      className={`coach-start__opt${source === key ? " is-on" : ""}`}
+      aria-pressed={source === key}
+      onClick={onPick}
+    >
+      <strong>{label}</strong>
+      {meta ? <span>{meta}</span> : null}
+    </button>
+  );
+  const starters =
+    mode === "workout"
+      ? (templates ?? []).map((template) =>
+          start(template.title, template.title, formatDay(template.date, locale), () =>
+            pickTemplate(template),
+          ),
+        )
+      : weekTemplate
+        ? [start("week", portalTx(locale, "startWeek"), "", () => pickCurrentWeek(true))]
+        : [];
 
   return (
     <section className="coach-assign" id="assign">
@@ -243,6 +301,21 @@ export function AssignComposer({
         </div>
       </div>
       <p className="coach-lead">{portalTx(locale, "assignLead")}</p>
+
+      {starters.length ? (
+        <div className="coach-start" role="group" aria-label={portalTx(locale, "startFrom")}>
+          <p className="coach-start__label">{portalTx(locale, "startFrom")}</p>
+          <div className="coach-start__row">
+            {starters}
+            {start("blank", portalTx(locale, "startBlank"), "", () =>
+              mode === "workout" ? pickTemplate(null) : pickCurrentWeek(false),
+            )}
+          </div>
+          {mode === "workout" && source !== "blank" ? (
+            <p className="coach-help">{portalTx(locale, "startHelp")}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       {mode === "workout" ? (
         <form className="coach-assign__form" onSubmit={submitWorkout} noValidate>

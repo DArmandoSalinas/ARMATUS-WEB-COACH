@@ -31,6 +31,7 @@ import type {
   PvaSession,
   ReportWindow,
 } from "@/lib/coachPortalTypes";
+import { LiftTrends, WeeklyRhythm } from "./AthleteInsight";
 import { CoachNoteComposer } from "./CoachNoteComposer";
 
 const WINDOWS: ReportWindow[] = [7, 30, 90];
@@ -360,6 +361,12 @@ export function AthleteReportPanel({
             </article>
           </div>
 
+          <WeeklyRhythm
+            weeks={report.weekly}
+            goal={report.adherence?.planned_sessions_per_week || null}
+          />
+          <LiftTrends lifts={report.lifts} />
+
           {upcoming.length ? (
             <article className="coach-block coach-upcoming">
               <h3>{portalTx(locale, "upcoming")}</h3>
@@ -393,7 +400,7 @@ export function AthleteReportPanel({
           ) : null}
 
           {pva ? (
-            <article className="coach-block coach-pva">
+            <article className="coach-block coach-pva" id="sessions">
               <h3>{portalTx(locale, "prescribedVsActual")}</h3>
               <div className="coach-pva__summary">
                 <AdherenceRing

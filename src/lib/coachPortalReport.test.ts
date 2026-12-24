@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applyCoachNoteToReport,
-  athleteAttention,
   clampCoachNote,
   displayPvaAdherence,
   formatActualLoad,
@@ -162,22 +161,6 @@ describe("adherence and readiness display", () => {
         },
       }),
       true,
-    );
-  });
-});
-
-describe("athleteAttention", () => {
-  it("flags inactivity and low adherence", () => {
-    assert.deepEqual(athleteAttention(athlete({ sessions_7d: 0 })), {
-      kind: "inactive",
-    });
-    assert.deepEqual(athleteAttention(athlete({ adherence_7d_pct: 40 })), {
-      kind: "low_adherence",
-    });
-    assert.equal(athleteAttention(athlete()), null);
-    assert.equal(
-      athleteAttention(athlete({ sessions_7d: 0, consent: { logs: false, readiness: true, plan: true, injuries: true } })),
-      null,
     );
   });
 });

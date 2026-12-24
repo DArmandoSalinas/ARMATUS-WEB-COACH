@@ -25,6 +25,7 @@ import type {
   ReportWindow,
 } from "@/lib/coachPortalTypes";
 import { AssignComposer } from "./AssignComposer";
+import { FocusCard } from "./AthleteInsight";
 import { AthleteReportPanel } from "./AthleteReportPanel";
 import { CoachToast } from "./CoachToast";
 import {
@@ -203,6 +204,8 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
 
       {error ? <div className="alert-error">{error}</div> : null}
 
+      {report ? <FocusCard report={report} /> : null}
+
       <AthleteReportPanel
         report={report}
         days={days}
@@ -215,6 +218,8 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
         planAllowed={athlete?.consent.plan !== false}
         busy={busy}
         onAssign={handleAssign}
+        templates={report?.session_templates}
+        weekTemplate={report?.week_template}
       />
 
       <section className="coach-unlink">

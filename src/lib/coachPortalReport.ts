@@ -14,14 +14,6 @@ import type {
 } from "./coachPortalTypes";
 
 export const COACH_NOTE_MAX = 1000;
-export const LOW_ADHERENCE_PCT = 60;
-
-export type AttentionKind = "inactive" | "low_adherence";
-
-export type AttentionFlag = {
-  kind: AttentionKind;
-};
-
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -308,18 +300,6 @@ export function applyCoachNoteToReport(
     recent_sessions: recent,
     prescribed_vs_actual: nextPva,
   };
-}
-
-export function athleteAttention(athlete: LinkedAthlete): AttentionFlag | null {
-  if (athlete.consent.logs === false) return null;
-  if (athlete.sessions_7d === 0) return { kind: "inactive" };
-  if (
-    typeof athlete.adherence_7d_pct === "number" &&
-    athlete.adherence_7d_pct < LOW_ADHERENCE_PCT
-  ) {
-    return { kind: "low_adherence" };
-  }
-  return null;
 }
 
 export function exerciseStatusCopyKey(

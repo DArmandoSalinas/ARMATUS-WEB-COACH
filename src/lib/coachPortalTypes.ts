@@ -25,7 +25,67 @@ export type ReadinessSnapshot = {
   } | null;
 };
 
+export type CoachStatus = "attention" | "watch" | "quiet" | "on_track";
+
+export type CoachSignal = {
+  code: string;
+  tone: "bad" | "warn" | "todo" | "good";
+  params?: Record<string, unknown>;
+};
+
+export type WeekRhythm = {
+  week_start: string;
+  sessions: number;
+  volume_kg: number;
+  minutes: number;
+};
+
+export type LiftTrend = {
+  key: string;
+  name: string;
+  sessions: number;
+  last: { date: string; weight_kg: number; reps: number; e1rm: number };
+  change_pct: number | null;
+  stalled: boolean;
+  next: { weight_kg: number; reps: number; change: "load" | "reps" } | null;
+  points: Array<{ date: string; e1rm: number }>;
+};
+
+/** A session the athlete already did, with the next load filled in. */
+export type SessionTemplate = {
+  title: string;
+  date: string;
+  exercises: Array<{
+    name: string;
+    sets: number;
+    reps: string;
+    weight_kg: number | null;
+    last_weight_kg: number;
+    last_reps: number;
+  }>;
+};
+
+export type WeekTemplateDay = {
+  day: string;
+  type: string;
+  focus: string;
+  muscles: string;
+  rest: boolean;
+  exercises: Array<{
+    name: string;
+    sets?: number | null;
+    reps?: string | null;
+    target_weight?: number | null;
+    unit?: string | null;
+  }>;
+};
+
 export type LinkedAthlete = {
+  status?: CoachStatus;
+  signals?: CoachSignal[];
+  /** Days trained in the last week, as YYYY-MM-DD. */
+  trained_days?: string[] | null;
+  planned_per_week?: number | null;
   athlete_id: number;
   name: string | null;
   goal: string | null;
@@ -203,6 +263,12 @@ export type CoachNoteResponse = {
 };
 
 export type AthleteReport = {
+  status?: CoachStatus;
+  signals?: CoachSignal[];
+  weekly?: WeekRhythm[] | null;
+  lifts?: LiftTrend[] | null;
+  session_templates?: SessionTemplate[] | null;
+  week_template?: WeekTemplateDay[] | null;
   athlete_name: string;
   window_days: number;
   period_start: string;
@@ -227,6 +293,8 @@ export type WorkoutExerciseDraft = {
   reps: string;
   /** Optional target load in kg, as typed. */
   weight?: string;
+  /** What the athlete did last time, shown beside the row. Never sent. */
+  last?: { weight_kg: number; reps: number };
 };
 
 export type AssignWorkoutPayload = {

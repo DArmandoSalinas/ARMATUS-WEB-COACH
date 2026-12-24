@@ -288,11 +288,14 @@ describe("CoachNoteComposer", () => {
   });
 });
 
-describe("AthleteRoster attention", () => {
-  it("shows a check-in badge when the athlete has no sessions in 7d", () => {
+describe("AthleteRoster triage", () => {
+  it("says why an athlete needs the coach", () => {
     const athletes: LinkedAthlete[] = [
       {
         athlete_id: 44,
+        status: "attention",
+        signals: [{ code: "inactive", tone: "bad", params: { days: 9 } }],
+        trained_days: [],
         name: "Luis",
         goal: "Hypertrophy",
         adherence_7d_pct: 0,
@@ -306,10 +309,8 @@ describe("AthleteRoster attention", () => {
       },
     ];
     const html = renderToStaticMarkup(createElement(AthleteRoster, { athletes }));
-    assert.match(html, /Requiere seguimiento/);
-    assert.match(html, /Sin sesiones en 7d/);
-    assert.match(html, /Sin lesiones/);
-    assert.doesNotMatch(html, /Sin alerta/);
+    assert.match(html, /Atender hoy/);
+    assert.match(html, /9 días sin entrenar/);
   });
 
   it("localizes goals and hides default readiness when there are no check-ins", () => {
@@ -337,8 +338,7 @@ describe("AthleteRoster attention", () => {
     assert.doesNotMatch(html, />strength</);
     assert.match(html, /Sin check-ins/);
     assert.doesNotMatch(html, /7h · Moderate/);
-    assert.match(html, /Sin lesiones/);
-    assert.match(html, /Requiere seguimiento/);
+    assert.doesNotMatch(html, /Nada pendiente/);
   });
 });
 
