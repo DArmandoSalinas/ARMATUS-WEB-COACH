@@ -3186,6 +3186,10 @@ html[data-theme="clara"] .coach-pill--under {
   margin-top: 12px;
 }
 
+.coach-split > .coach-block {
+  margin-top: 0;
+}
+
 .coach-metrics dt,
 .coach-pva__counts dt,
 .coach-pva-table th,
