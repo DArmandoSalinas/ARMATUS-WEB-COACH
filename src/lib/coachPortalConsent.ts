@@ -38,6 +38,18 @@ export function consentFromUnknown(raw: unknown): CoachConsent {
   };
 }
 
+/** The app stores its injury chips in English; free text stays as written. */
+const INJURY_ES: Record<string, string> = {
+  "lower back": "Zona lumbar",
+  knee: "Rodilla",
+  shoulder: "Hombro",
+  wrist: "Muñeca",
+  ankle: "Tobillo",
+  neck: "Cuello",
+  hip: "Cadera",
+  elbow: "Codo",
+};
+
 export function injuryListLabel(
   injuries: string[] | null | undefined,
   locale: Locale,
@@ -49,5 +61,7 @@ export function injuryListLabel(
   if (cleaned.length === 0) {
     return locale === "en" ? "No injuries flagged" : "Sin lesiones marcadas";
   }
-  return cleaned.join(", ");
+  return cleaned
+    .map((item) => (locale === "es" ? (INJURY_ES[item.toLowerCase()] ?? item) : item))
+    .join(", ");
 }

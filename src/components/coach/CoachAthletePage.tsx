@@ -24,6 +24,7 @@ import type {
   LinkedAthlete,
   ReportWindow,
 } from "@/lib/coachPortalTypes";
+import { nextSessionDate } from "@/lib/coachPortalPlan";
 import { AssignComposer } from "./AssignComposer";
 import { FocusCard } from "./AthleteInsight";
 import { AthleteReportPanel } from "./AthleteReportPanel";
@@ -220,6 +221,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
         onAssign={handleAssign}
         templates={report?.session_templates}
         weekTemplate={report?.week_template}
+        defaultDate={nextSessionDate(report)}
       />
 
       <section className="coach-unlink">

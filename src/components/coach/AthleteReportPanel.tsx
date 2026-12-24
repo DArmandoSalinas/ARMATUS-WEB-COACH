@@ -109,6 +109,9 @@ function PvaSessionCard({
           <strong>{sessionTitle(session.title, locale)}</strong>
           <span className="coach-stat__meta tabular-nums">
             {formatDay(session.date, locale)}
+            {session.done_on
+              ? ` · ${portalTx(locale, "doneOn")} ${formatDay(session.done_on, locale)}`
+              : ""}
             {sourceKey ? ` · ${portalTx(locale, sourceKey)}` : ""}
           </span>
         </span>
@@ -276,7 +279,8 @@ export function AthleteReportPanel({
                     {" · "}
                     {portalTx(locale, "expected")}: {report.adherence.expected_sessions ?? "—"}
                     {" · "}
-                    {portalTx(locale, "streak")}: {report.adherence.current_streak ?? "—"}
+                    {portalTx(locale, "streak")}: {report.adherence.week_streak ?? "—"}{" "}
+                    {portalTx(locale, "weeksShort")}
                   </p>
                 </>
               ) : (

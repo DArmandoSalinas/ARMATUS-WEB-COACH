@@ -11,22 +11,7 @@ import {
   rosterHasCheckin,
   sessionLogId,
 } from "./coachPortalReport";
-import type { AthleteReport, LinkedAthlete } from "./coachPortalTypes";
-
-const athlete = (overrides: Partial<LinkedAthlete> = {}): LinkedAthlete => ({
-  athlete_id: 44,
-  name: "Luis",
-  goal: "Hypertrophy",
-  adherence_7d_pct: 80,
-  sessions_7d: 3,
-  last_workout: null,
-  readiness: null,
-  injury_flag: false,
-  injuries: [],
-  consent: { logs: true, readiness: true, plan: true, injuries: true },
-  linked_at: null,
-  ...overrides,
-});
+import type { AthleteReport } from "./coachPortalTypes";
 
 describe("normalizePrescribedVsActual", () => {
   it("returns null for missing or empty payloads", () => {

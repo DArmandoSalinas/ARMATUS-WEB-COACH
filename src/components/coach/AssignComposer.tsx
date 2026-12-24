@@ -132,10 +132,13 @@ export function AssignComposer({
   initialMode = "workout",
   templates = [],
   weekTemplate = null,
+  defaultDate,
 }: {
   /** Recent sessions to repeat with progression. */
   templates?: SessionTemplate[] | null;
   weekTemplate?: WeekTemplateDay[] | null;
+  /** Tomorrow when the athlete already trained today. */
+  defaultDate?: string;
   planAllowed: boolean;
   busy: boolean;
   /** Resolves true once the server saved it; the form then starts clean. */
@@ -147,7 +150,8 @@ export function AssignComposer({
   const [title, setTitle] = useState("");
   const [focus, setFocus] = useState("");
   const [notes, setNotes] = useState("");
-  const [date, setDate] = useState(() => todayIsoDate());
+  const [pickedDate, setDate] = useState<string | null>(null);
+  const date = pickedDate ?? defaultDate ?? todayIsoDate();
   const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>(
     emptyWorkoutExercises(),
   );
@@ -211,7 +215,7 @@ export function AssignComposer({
       setTitle("");
       setFocus("");
       setNotes("");
-      setDate(todayIsoDate());
+      setDate(null);
       setExercises(emptyWorkoutExercises());
       setSource("blank");
     }

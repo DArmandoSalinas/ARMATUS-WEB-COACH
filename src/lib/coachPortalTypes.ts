@@ -128,6 +128,8 @@ export type ReportAdherence = {
   expected_sessions: number | null;
   active_days: number | null;
   current_streak: number | null;
+  /** Weeks in a row with training. */
+  week_streak?: number | null;
   planned_sessions_per_week: number;
 };
 
@@ -229,6 +231,8 @@ export type PvaSession = {
   source: string | null;
   status: PvaSessionStatus | string;
   log_id: number | null;
+  /** The planned day was trained on this other day of the week. */
+  done_on?: string | null;
   assignment_note?: string | null;
   coach_note: string | null;
   coach_noted_at: string | null;

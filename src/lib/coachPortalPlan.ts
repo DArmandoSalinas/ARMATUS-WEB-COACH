@@ -255,6 +255,16 @@ export function buildWeeklyPlanPayload(input: {
   };
 }
 
+/** The first sensible day to assign: tomorrow if the athlete already trained today. */
+export function nextSessionDate(
+  report: { recent_sessions?: { date: string }[] | null } | null | undefined,
+  now = new Date(),
+): string {
+  const today = todayIsoDate(now);
+  if (!report?.recent_sessions?.some((s) => s.date === today)) return today;
+  return todayIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+}
+
 export function todayIsoDate(now = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");

@@ -1,3 +1,5 @@
+import { injuryListLabel } from "./coachPortalConsent";
+import { nextSessionDate } from "./coachPortalPlan";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildWorkoutPayload, exercisesFromTemplate, weekFromTemplate } from "./coachPortalPlan";
@@ -43,5 +45,18 @@ describe("starting points", () => {
     ]);
     assert.equal(week[0].exercises?.[0].weight, "61");
     assert.equal(week[1].type, "Rest");
+  });
+});
+
+describe("portal details", () => {
+  it("translates the app's injury chips and keeps free text", () => {
+    assert.equal(injuryListLabel(["Knee", "Fascitis"], "es"), "Rodilla, Fascitis");
+    assert.equal(injuryListLabel(["Knee"], "en"), "Knee");
+  });
+  it("suggests tomorrow once the athlete trained today", () => {
+    const now = new Date(2026, 11, 31, 9);
+    assert.equal(nextSessionDate({ recent_sessions: [{ date: "2026-12-31" }] }, now), "2027-01-01");
+    assert.equal(nextSessionDate({ recent_sessions: [{ date: "2026-12-30" }] }, now), "2026-12-31");
+    assert.equal(nextSessionDate(null, now), "2026-12-31");
   });
 });

@@ -115,6 +115,7 @@ export function normalizePvaSession(raw: unknown): PvaSession | null {
     source,
     status: asStatus(row.status, SESSION_STATUSES, fallbackStatus),
     log_id: asInt(row.log_id),
+    done_on: asText(row.done_on),
     assignment_note:
       asText(row.assignment_note) ??
       asText(row.coach_notes) ??
