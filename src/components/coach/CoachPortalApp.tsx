@@ -180,10 +180,9 @@ function CoachDashboard({ token }: { token: string }) {
                     {portalTx(locale, "editNote")}
                   </button>
                 ) : null}
-                {" · "}
               </>
             ) : null}
-            {me?.email ?? "—"}
+            <span className="coach-hero__email">{me?.email ?? "—"}</span>
           </p>
         )}
       </header>

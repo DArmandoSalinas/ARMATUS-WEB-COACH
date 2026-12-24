@@ -2,8 +2,8 @@ import type { Locale } from "./i18n";
 import type { CoachConsent } from "./coachPortalTypes";
 
 export const PRIVATE_COPY = {
-  es: "Privado / No compartido por el atleta",
-  en: "Private / Not shared by athlete",
+  es: "Tu atleta no lo comparte",
+  en: "Not shared by your athlete",
 } as const;
 
 export function privateLabel(locale: Locale): string {

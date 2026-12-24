@@ -200,7 +200,7 @@ describe("consent-null handling", () => {
     assert.equal(displayShared(null, "en"), privateLabel("en"));
     assert.equal(
       displayShared(null, "es"),
-      "Privado / No compartido por el atleta",
+      "Tu atleta no lo comparte",
     );
     assert.equal(displayShared(75, "en", (n) => `${n}%`), "75%");
   });

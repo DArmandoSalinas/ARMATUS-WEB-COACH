@@ -2498,7 +2498,7 @@ html[data-theme="clara"] .ex-nav {
 .coach-private,
 .coach-stat__meta,
 .coach-report__period {
-  margin: 4px 0 0;
+  margin: 0 0 12px;
   color: var(--text-secondary);
   font-size: 0.88rem;
 }
@@ -3359,4 +3359,12 @@ html[data-theme="clara"] .coach-pill--under {
   min-height: 40px;
   padding: 8px 14px;
   font-size: 0.8rem;
+}
+
+.coach-hero__email {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }

@@ -549,11 +549,6 @@ export function AthleteReportPanel({
                 ))}
               </ul>
             </article>
-          ) : report.readiness === null ? (
-            <article className="coach-block">
-              <h3>{portalTx(locale, "readiness")}</h3>
-              <p className="coach-private">{privateLabel(locale)}</p>
-            </article>
           ) : null}
 
           <article className="coach-block">
