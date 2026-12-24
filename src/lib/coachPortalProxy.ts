@@ -9,6 +9,7 @@ const ALLOWED: Array<{ method: string; pattern: RegExp }> = [
     method: "GET",
     pattern: /^api\/coach-portal\/athletes\/\d+\/report$/,
   },
+  { method: "POST", pattern: /^api\/coach-portal\/athletes\/\d+\/share$/ },
   {
     method: "POST",
     pattern: /^api\/coach-portal\/athletes\/\d+\/assign-plan$/,

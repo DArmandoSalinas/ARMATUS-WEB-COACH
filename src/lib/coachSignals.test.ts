@@ -19,14 +19,14 @@ describe("coach signals", () => {
 
   it("writes singular and plural in both languages, and skips unknown codes", () => {
     const note = (count: number) => ({ code: "needs_note", tone: "todo" as const, params: { count } });
-    assert.equal(signalView(note(1), "es")?.text, "1 sesión espera tu nota");
-    assert.equal(signalView(note(3), "en")?.text, "3 sessions are waiting for your note");
+    assert.equal(signalView(note(1), "es")?.text, "1 entreno espera tu nota");
+    assert.equal(signalView(note(3), "en")?.text, "3 workouts are waiting for your note");
     assert.equal(signalView({ code: "future", tone: "good" }, "es"), null);
   });
 });
 
 describe("starting points", () => {
-  it("repeats a session with the next load and never sends the last one", () => {
+  it("repeats a workout with the next load and never sends the last one", () => {
     const rows = exercisesFromTemplate({
       title: "Torso",
       date: "2026-12-20",
@@ -43,7 +43,7 @@ describe("starting points", () => {
         exercises: [{ name: "Bench", sets: 4, reps: "6", target_weight: 135, unit: "lb" }],
       },
     ]);
-    assert.equal(week[0].exercises?.[0].weight, "61");
+    assert.equal(week[0].exercises?.[0].weight, "61.2");
     assert.equal(week[1].type, "Rest");
   });
 });

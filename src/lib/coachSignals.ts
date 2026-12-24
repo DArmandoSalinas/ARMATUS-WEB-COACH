@@ -1,6 +1,7 @@
 import { injuryListLabel } from "./coachPortalConsent";
 import { formatDay } from "./coachPortalDates";
 import type { Locale } from "./i18n";
+import { recordLabel, type WeightUnit } from "./weightUnit";
 import type { CoachSignal, CoachStatus, LinkedAthlete } from "./coachPortalTypes";
 
 export type SignalAction = "assign" | "sessions" | null;
@@ -24,11 +25,7 @@ export const STATUS_LABEL: Record<Locale, Record<CoachStatus, string>> = {
 const num = (value: unknown): number => (typeof value === "number" ? value : Number(value) || 0);
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-export function kg(value: number, locale: Locale): string {
-  return value.toLocaleString(locale === "en" ? "en-US" : "es-MX", { maximumFractionDigits: 1 });
-}
-
-export function signalView(signal: CoachSignal, locale: Locale): SignalView | null {
+export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit = "kg"): SignalView | null {
   const p = signal.params ?? {};
   const n = num(p.count);
   const t = (es: string, en: string) => (locale === "es" ? es : en);
@@ -54,18 +51,18 @@ export function signalView(signal: CoachSignal, locale: Locale): SignalView | nu
     case "inactive":
       return say(
         num(p.days) + t(" días sin entrenar", " days without training"),
-        t("Mándale una sesión corta para retomar.", "Send a short session to restart."),
+        t("Mándale un entreno corto para retomar.", "Send a short workout to restart."),
         "assign",
       );
     case "never_logged":
       return say(
         t("Todavía no registra su primer entreno", "Has not logged a first workout yet"),
-        t("Asígnale la primera sesión.", "Assign the first session."),
+        t("Asígnale el primero.", "Assign the first one."),
         "assign",
       );
     case "volume_spike":
       return say(
-        t("Volumen " + num(p.pct) + "% arriba de su semana normal", "Volume " + num(p.pct) + "% above a normal week"),
+        t("Levantó " + num(p.pct) + "% más que en una semana normal", "Lifted " + num(p.pct) + "% more than in a normal week"),
         t("Si no fue a propósito, aligera los próximos días.", "If that was not planned, ease the next few days."),
         "sessions",
       );
@@ -73,15 +70,15 @@ export function signalView(signal: CoachSignal, locale: Locale): SignalView | nu
       const day = str(p.date) ? " (" + formatDay(str(p.date), locale) + ")" : "";
       return say(
         n > 1
-          ? t("Faltó a " + n + " sesiones en 7 días", "Missed " + n + " sessions in 7 days")
-          : t("Faltó a ", "Missed ") + (str(p.title) || t("una sesión", "a session")) + day,
+          ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days")
+          : t("Faltó a ", "Missed ") + (str(p.title) || t("un entreno", "a workout")) + day,
         t("Pregunta qué pasó y muévela de día si hace falta.", "Ask what happened and move it if needed."),
         "sessions",
       );
     }
     case "stalled_lift":
       return say(
-        str(p.exercise) + t(" no avanza desde hace 3 sesiones", " has not moved in 3 sessions"),
+        str(p.exercise) + t(" no avanza desde hace 3 entrenos", " has not moved in 3 workouts"),
         t(
           "Suma repeticiones antes que peso, o da una semana ligera.",
           "Add reps before weight, or give a lighter week.",
@@ -98,32 +95,32 @@ export function signalView(signal: CoachSignal, locale: Locale): SignalView | nu
     case "needs_note":
       return say(
         n === 1
-          ? t("1 sesión espera tu nota", "1 session is waiting for your note")
-          : t(n + " sesiones esperan tu nota", n + " sessions are waiting for your note"),
+          ? t("1 entreno espera tu nota", "1 workout is waiting for your note")
+          : t(n + " entrenos esperan tu nota", n + " workouts are waiting for your note"),
         t("Una línea basta: el atleta la ve en su app.", "One line is enough: the athlete sees it in the app."),
         "sessions",
       );
     case "nothing_planned":
       return say(
         t("No tiene nada programado", "Nothing is scheduled"),
-        t("Asigna su próxima sesión.", "Assign the next session."),
+        t("Asigna su próximo entreno.", "Assign the next workout."),
         "assign",
       );
     case "new_prs": {
-      const value = p.value == null ? "" : " (" + kg(num(p.value), locale) + " " + (str(p.unit) || "kg") + ")";
+      const value = p.value == null ? "" : " (" + recordLabel(num(p.value), str(p.unit), unit, locale) + ")";
       const lead =
         n > 1
           ? t(n + " PRs esta semana, el último en ", n + " PRs this week, latest in ")
           : t("PR esta semana en ", "PR this week in ");
       return say(
         lead + str(p.exercise) + value,
-        t("Felicítalo en la nota de esa sesión.", "Say well done in that session’s note."),
+        t("Felicítalo en la nota de ese entreno.", "Say well done in that workout’s note."),
         "sessions",
       );
     }
     case "on_plan":
       return say(
-        t("Cumplió " + num(p.done) + " sesiones del plan en 7 días", "Did " + num(p.done) + " planned sessions in 7 days"),
+        t("Hizo " + num(p.done) + " entrenos del plan en 7 días", "Did " + num(p.done) + " planned workouts in 7 days"),
         t("Va bien. Mantén el plan.", "Going well. Keep the plan."),
       );
     default:
@@ -131,9 +128,13 @@ export function signalView(signal: CoachSignal, locale: Locale): SignalView | nu
   }
 }
 
-export function signalViews(signals: CoachSignal[] | null | undefined, locale: Locale): SignalView[] {
+export function signalViews(
+  signals: CoachSignal[] | null | undefined,
+  locale: Locale,
+  unit: WeightUnit = "kg",
+): SignalView[] {
   return (signals ?? [])
-    .map((signal) => signalView(signal, locale))
+    .map((signal) => signalView(signal, locale, unit))
     .filter((view): view is SignalView => view !== null);
 }
 

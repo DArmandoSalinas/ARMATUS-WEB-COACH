@@ -24,16 +24,28 @@ import type {
   LinkedAthlete,
   ReportWindow,
 } from "@/lib/coachPortalTypes";
+import { asUnit, suggestUnit } from "@/lib/weightUnit";
 import { nextSessionDate } from "@/lib/coachPortalPlan";
 import { AssignComposer } from "./AssignComposer";
 import { FocusCard } from "./AthleteInsight";
-import { AthleteReportPanel } from "./AthleteReportPanel";
+import { SessionsView, SummaryView, UpcomingList } from "./AthleteReportPanel";
+import { StatusPill } from "./AthleteRoster";
+import { ShareReport } from "./ShareReport";
+import { UnitToggle } from "./UnitToggle";
 import { CoachToast } from "./CoachToast";
 import {
   useCoachPortalClient,
   useCoachSessionReady,
   useCoachToken,
 } from "./useCoachPortal";
+
+type Tab = "summary" | "sessions" | "assign";
+
+const TABS: Array<[Tab, "tabSummary" | "tabSessions" | "tabAssign"]> = [
+  ["summary", "tabSummary"],
+  ["sessions", "tabSessions"],
+  ["assign", "tabAssign"],
+];
 
 function AthleteDetail({ athleteId }: { athleteId: number }) {
   const locale = useLocale();
@@ -47,16 +59,18 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("summary");
   const [confirmUnlink, setConfirmUnlink] = useState(false);
 
   const loadAthlete = useCallback(async () => {
-    const list = await client.listAthletes();
+    const [list, me] = await Promise.all([client.listAthletes(), client.me()]);
     const found =
       (list.athletes ?? []).find((row) => row.athlete_id === athleteId) ?? null;
     setAthlete(found);
     if (!found) {
       throw new CoachPortalError(404, "not_linked", "Athlete is not linked.");
     }
+    suggestUnit(asUnit(me.weight_unit) ?? asUnit(found.weight_unit));
     return found;
   }, [client, athleteId]);
 
@@ -125,8 +139,8 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     setBusy(true);
     setError(null);
     try {
-      await client.assignPlan(athleteId, payload);
-      setToast(portalTx(locale, "assignedOk"));
+      const sent = await client.assignPlan(athleteId, payload);
+      setToast(portalTx(locale, sent.already_done ? "assignedDone" : "assignedOk"));
       try {
         setReport(await client.report(athleteId, days));
       } catch {
@@ -190,76 +204,106 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
 
   return (
     <>
-      <header className="coach-hero">
-        <p className="field-kicker">{portalTx(locale, "portal")}</p>
-        <h1>
-          {athlete?.name ||
-            report?.athlete_name ||
-            `${portalTx(locale, "unnamedAthlete")} ${athleteId}`}
-        </h1>
-        <p>
-          {formatAthleteGoal(athlete?.goal || report?.goal, locale) ||
-            portalTx(locale, "noGoal")}
-        </p>
+      <header className="coach-hero coach-hero--athlete">
+        <div>
+          <h1>
+            {athlete.name || `${portalTx(locale, "unnamedAthlete")} ${athleteId}`}
+          </h1>
+          <p>
+            {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
+            <StatusPill athlete={{ ...athlete, status: report?.status ?? athlete.status }} />
+          </p>
+        </div>
+        <ShareReport athleteId={athleteId} days={days} />
       </header>
 
-      {error ? <div className="alert-error">{error}</div> : null}
+      <div className="coach-tabs" role="tablist">
+        {TABS.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={"tab-" + value}
+            aria-selected={tab === value}
+            aria-controls="tab-panel"
+            onClick={() => setTab(value)}
+          >
+            {portalTx(locale, label)}
+          </button>
+        ))}
+      </div>
 
-      {report ? <FocusCard report={report} /> : null}
+      {error ? <div className="alert-error" role="alert">{error}</div> : null}
 
-      <AthleteReportPanel
-        report={report}
-        days={days}
-        loading={reportLoading}
-        onDays={handleDays}
-        onSaveNote={handleSaveNote}
-      />
-
-      <AssignComposer
-        planAllowed={athlete?.consent.plan !== false}
-        busy={busy}
-        onAssign={handleAssign}
-        templates={report?.session_templates}
-        weekTemplate={report?.week_template}
-        defaultDate={nextSessionDate(report)}
-      />
-
-      <section className="coach-unlink">
-        <h2>{portalTx(locale, "manage")}</h2>
-        {confirmUnlink ? (
+      <div id="tab-panel" role="tabpanel" aria-labelledby={"tab-" + tab} className="coach-view">
+        {report && tab === "summary" ? (
           <>
-            <p>{portalTx(locale, "unlinkConfirm")}</p>
-            <div className="coach-unlink__row">
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={busy}
-                onClick={handleUnlink}
-              >
-                {busy ? portalTx(locale, "unlinking") : portalTx(locale, "unlink")}
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setConfirmUnlink(false)}
-              >
-                {portalTx(locale, "cancel")}
-              </button>
-            </div>
+            <FocusCard report={report} onAction={setTab} />
+            <SummaryView report={report} days={days} loading={reportLoading} onDays={handleDays}>
+            <section className="coach-unlink">
+              <h3>{portalTx(locale, "manage")}</h3>
+              {confirmUnlink ? (
+                <>
+                  <p>{portalTx(locale, "unlinkConfirm")}</p>
+                  <div className="coach-unlink__row">
+                    <button
+                      type="button"
+                      className="btn btn--danger"
+                      disabled={busy}
+                      onClick={handleUnlink}
+                    >
+                      {busy ? portalTx(locale, "unlinking") : portalTx(locale, "unlink")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => setConfirmUnlink(false)}
+                    >
+                      {portalTx(locale, "cancel")}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="coach-unlink__idle">
+                  <p className="coach-help">{portalTx(locale, "unlinkHelp")}</p>
+                  <button
+                    type="button"
+                    className="btn btn--danger"
+                    onClick={() => setConfirmUnlink(true)}
+                  >
+                    {portalTx(locale, "unlink")}
+                  </button>
+                </div>
+              )}
+            </section>
+            </SummaryView>
           </>
-        ) : (
-          <div className="coach-unlink__idle">
-            <p className="coach-help">{portalTx(locale, "unlinkHelp")}</p>
-            <button
-              type="button"
-              className="btn btn--danger"
-              onClick={() => setConfirmUnlink(true)}
-            >
-              {portalTx(locale, "unlink")}
-            </button>
-          </div>
-        )}
-      </section>
+        ) : null}
+
+        {report && tab === "sessions" ? (
+          <SessionsView
+            report={report}
+            days={days}
+            loading={reportLoading}
+            onDays={handleDays}
+            onSaveNote={handleSaveNote}
+          />
+        ) : null}
+
+        {/* Stays mounted so a half-written workout survives a look at the summary. */}
+        <div hidden={tab !== "assign"} className="coach-view">
+          <AssignComposer
+            planAllowed={athlete.consent.plan !== false}
+            busy={busy}
+            onAssign={handleAssign}
+            templates={report?.session_templates}
+            weekTemplate={report?.week_template}
+            defaultDate={nextSessionDate(report)}
+            knownLifts={(report?.lifts ?? []).map((lift) => lift.name)}
+          />
+          <UpcomingList report={report} />
+        </div>
+      </div>
       <CoachToast message={toast} />
     </>
   );
@@ -286,10 +330,14 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
   return (
     <main className="relative z-10 flex min-h-dvh flex-col">
       <SiteTopbar
+        portal
         end={
-          <Link href="/coach" className="btn btn--ghost coach-signout">
-            {portalTx(locale, "backRoster")}
-          </Link>
+          <>
+            <Link href="/coach" className="btn btn--ghost coach-signout">
+              ← {portalTx(locale, "backRoster")}
+            </Link>
+            <UnitToggle />
+          </>
         }
       />
       <div className="coach-shell">

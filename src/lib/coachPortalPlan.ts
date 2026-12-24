@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n";
+import { nextToUnit, toKilograms, toUnit, type WeightUnit } from "./weightUnit";
 import type {
   AssignWeeklyPlanPayload,
   AssignWorkoutPayload,
@@ -84,19 +85,35 @@ export function emptyWorkoutExercises(): WorkoutExerciseDraft[] {
 }
 
 /** Loads travel as text because the field accepts "62,5". */
-export function exercisesFromTemplate(template: SessionTemplate): WorkoutExerciseDraft[] {
+export function exercisesFromTemplate(
+  template: SessionTemplate,
+  unit: WeightUnit = "kg",
+): WorkoutExerciseDraft[] {
   return template.exercises.map((ex) => ({
     name: ex.name,
     sets: ex.sets,
     reps: ex.reps,
-    weight: ex.weight_kg == null ? "" : String(ex.weight_kg),
+    weight: ex.weight_kg == null ? "" : String(nextToUnit(ex.weight_kg, ex.last_weight_kg, unit)),
     last: { weight_kg: ex.last_weight_kg, reps: ex.last_reps },
   }));
 }
 
-const LB_TO_KG = 0.45359237;
+/** Rewrites what is already typed when the coach switches units. */
+export function convertDrafts(
+  rows: WorkoutExerciseDraft[],
+  from: WeightUnit,
+  to: WeightUnit,
+): WorkoutExerciseDraft[] {
+  return rows.map((row) => {
+    const value = parseTargetWeight(row.weight);
+    return value == null ? row : { ...row, weight: String(toUnit(value, to, from)) };
+  });
+}
 
-export function weekFromTemplate(template: WeekTemplateDay[]): WeekDayDraft[] {
+export function weekFromTemplate(
+  template: WeekTemplateDay[],
+  unit: WeightUnit = "kg",
+): WeekDayDraft[] {
   return emptyWeekDraft().map((blank) => {
     const row = template.find((d) => d.day === blank.day);
     if (!row || row.rest) return { ...blank, type: "Rest", focus: "Rest" };
@@ -106,11 +123,8 @@ export function weekFromTemplate(template: WeekTemplateDay[]): WeekDayDraft[] {
       focus: row.focus,
       muscles: row.muscles,
       exercises: row.exercises.map((ex) => {
-        const pounds = /^lbs?$/i.test(ex.unit ?? "");
         const load =
-          ex.target_weight == null
-            ? null
-            : Math.round(ex.target_weight * (pounds ? LB_TO_KG : 1) * 2) / 2;
+          ex.target_weight == null ? null : toUnit(ex.target_weight, unit, ex.unit || "kg");
         return {
           name: ex.name,
           sets: ex.sets ?? 3,
@@ -154,23 +168,29 @@ function cleanExercises(rows: WorkoutExerciseDraft[] | undefined) {
     .filter((ex) => ex.name.length > 0);
 }
 
+/** A workout without a name goes out as its first lifts: "Squat, Bench press". */
+function fallbackTitle(names: string[]): string {
+  return names.slice(0, 2).join(", ").slice(0, 120);
+}
+
 export function buildWorkoutPayload(input: {
   title: string;
-  focus: string;
+  focus?: string;
+  unit?: WeightUnit;
   notes: string;
   scheduled_date: string;
   exercises: WorkoutExerciseDraft[];
 }): AssignWorkoutPayload {
-  const title = input.title.trim();
   const main = cleanExercises(input.exercises).map(({ weight, ...ex }) => ({
     ...ex,
-    ...(weight == null ? {} : { target_weight_kg: weight }),
+    ...(weight == null ? {} : { target_weight_kg: toKilograms(weight, input.unit ?? "kg") }),
   }));
+  const title = input.title.trim() || fallbackTitle(main.map((ex) => ex.name));
 
   return {
     kind: "workout",
     title,
-    focus: input.focus.trim(),
+    focus: input.focus?.trim() ?? "",
     notes: input.notes.trim(),
     scheduled_date: input.scheduled_date,
     workout: { title, main },
@@ -190,6 +210,7 @@ export function buildWeeklyPlanText(input: {
   notes: string;
   days: WeekDayDraft[];
   locale?: Locale;
+  unit?: WeightUnit;
 }): string {
   const locale = input.locale ?? "en";
   const schedule = input.days.map((day) => {
@@ -198,7 +219,7 @@ export function buildWeeklyPlanText(input: {
         ? []
         : cleanExercises(day.exercises).map(({ weight, ...ex }) => ({
             ...ex,
-            ...(weight == null ? {} : { target_weight: weight, unit: "kg" }),
+            ...(weight == null ? {} : { target_weight: weight, unit: input.unit ?? "kg" }),
           }));
     return {
       day: day.day,
@@ -247,6 +268,7 @@ export function buildWeeklyPlanPayload(input: {
   notes: string;
   days: WeekDayDraft[];
   locale?: Locale;
+  unit?: WeightUnit;
 }): AssignWeeklyPlanPayload {
   return {
     kind: "weekly_plan",

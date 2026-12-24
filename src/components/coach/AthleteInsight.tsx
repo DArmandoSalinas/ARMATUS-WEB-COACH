@@ -3,17 +3,21 @@
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
-import { kg, signalViews } from "@/lib/coachSignals";
+import { signalViews } from "@/lib/coachSignals";
+import { formatNumber, loadLabel, nextToUnit } from "@/lib/weightUnit";
 import type { AthleteReport, LiftTrend, WeekRhythm } from "@/lib/coachPortalTypes";
-
-function scrollToId(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
+import { useUnit } from "./UnitToggle";
 
 /** The few things to act on, before any numbers. */
-export function FocusCard({ report }: { report: AthleteReport }) {
+export function FocusCard({
+  report,
+  onAction,
+}: {
+  report: AthleteReport;
+  onAction: (action: "assign" | "sessions") => void;
+}) {
   const locale = useLocale();
-  const views = signalViews(report.signals, locale);
+  const views = signalViews(report.signals, locale, useUnit());
   if (!views.length) return null;
   return (
     <section className="coach-block coach-focus" aria-labelledby="coach-focus-title">
@@ -29,7 +33,7 @@ export function FocusCard({ report }: { report: AthleteReport }) {
               <button
                 type="button"
                 className="btn btn--soft"
-                onClick={() => scrollToId(view.action === "assign" ? "assign" : "sessions")}
+                onClick={() => view.action && onAction(view.action)}
               >
                 {portalTx(locale, view.action === "assign" ? "goAssign" : "goSessions")}
               </button>
@@ -60,11 +64,12 @@ function Sparkline({ values }: { values: number[] }) {
 
 function changeLabel(change: number, locale: "es" | "en"): string {
   const sign = change > 0 ? "+" : change < 0 ? "−" : "";
-  return `${sign}${kg(Math.abs(change), locale)}%`;
+  return `${sign}${formatNumber(Math.abs(change), locale)}%`;
 }
 
 export function LiftTrends({ lifts }: { lifts: LiftTrend[] | null | undefined }) {
   const locale = useLocale();
+  const unit = useUnit();
   if (!lifts) return null;
   return (
     <article className="coach-block">
@@ -92,14 +97,14 @@ export function LiftTrends({ lifts }: { lifts: LiftTrend[] | null | undefined })
                   <div>
                     <dt>{portalTx(locale, "liftLast")}</dt>
                     <dd className="tabular-nums">
-                      {kg(lift.last.weight_kg, locale)} kg × {lift.last.reps}
+                      {loadLabel(lift.last.weight_kg, unit, locale)} × {lift.last.reps}
                     </dd>
                   </div>
                   {lift.next ? (
                     <div>
                       <dt>{portalTx(locale, "liftNext")}</dt>
                       <dd className="tabular-nums">
-                        {kg(lift.next.weight_kg, locale)} kg × {lift.next.reps}
+                        {formatNumber(nextToUnit(lift.next.weight_kg, lift.last.weight_kg, unit), locale)} {unit} × {lift.next.reps}
                       </dd>
                     </div>
                   ) : null}

@@ -81,6 +81,8 @@ export type WeekTemplateDay = {
 };
 
 export type LinkedAthlete = {
+  /** Unit the athlete trains in; null until their app reports it. */
+  weight_unit?: string | null;
   status?: CoachStatus;
   signals?: CoachSignal[];
   /** Days trained in the last week, as YYYY-MM-DD. */
@@ -104,6 +106,7 @@ export type CoachMe = {
   email: string;
   name?: string | null;
   name_editable?: boolean;
+  weight_unit?: string | null;
   account_kind: string;
 };
 
@@ -291,11 +294,17 @@ export type AthleteReport = {
   consent: CoachConsent;
 };
 
+export type ReportShare = {
+  url: string;
+  period_days: number;
+  expires_at: string;
+};
+
 export type WorkoutExerciseDraft = {
   name: string;
   sets: number;
   reps: string;
-  /** Optional target load in kg, as typed. */
+  /** Optional target load in the unit on screen, as typed. */
   weight?: string;
   /** What the athlete did last time, shown beside the row. Never sent. */
   last?: { weight_kg: number; reps: number };
@@ -327,6 +336,8 @@ export type AssignWeeklyPlanPayload = {
 export type AssignPlanPayload = AssignWorkoutPayload | AssignWeeklyPlanPayload;
 
 export type AssignPlanResponse = {
+  /** The athlete had already trained this workout that day. */
+  already_done?: boolean;
   kind: "workout" | "weekly_plan";
   assignment_id: number;
   weekly_plan_id?: number;

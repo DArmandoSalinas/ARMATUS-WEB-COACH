@@ -7,19 +7,18 @@ import { SiteTopbar } from "@/components/SiteTopbar";
 import { createCoachPortalClient } from "@/lib/coachPortalClient";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { portalErrorMessage } from "@/lib/coachPortalErrors";
-import {
-  inviteCodeReady,
-  normalizeInviteCode,
-} from "@/lib/coachPortalPlan";
+import { asUnit, sharedUnit, suggestUnit } from "@/lib/weightUnit";
 import {
   clearCoachToken,
   takeCoachFlash,
   writeCoachToken,
 } from "@/lib/coachPortalSession";
 import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
+import { AddAthlete } from "./AddAthlete";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
 import { CoachToast } from "./CoachToast";
+import { UnitToggle } from "./UnitToggle";
 import {
   useCoachPortalClient,
   useCoachSessionReady,
@@ -34,7 +33,7 @@ function CoachDashboard({ token }: { token: string }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [invite, setInvite] = useState("");
+  const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [editingName, setEditingName] = useState(false);
@@ -48,6 +47,7 @@ function CoachDashboard({ token }: { token: string }) {
     }
     const list = await client.listAthletes();
     setAthletes(list.athletes ?? []);
+    suggestUnit(asUnit(profile.weight_unit) ?? sharedUnit(list.athletes ?? []));
   }, [client]);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ function CoachDashboard({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      await client.activate(name);
+      await client.activate({ name });
       setMe(await client.me());
       setEditingName(false);
       setToast(portalTx(locale, "nameSaved"));
@@ -102,17 +102,12 @@ function CoachDashboard({ token }: { token: string }) {
     }
   }
 
-  async function handleLink(e: React.FormEvent) {
-    e.preventDefault();
-    if (!inviteCodeReady(invite)) {
-      setError(portalTx(locale, "inviteNeed"));
-      return;
-    }
+  async function handleLink(code: string) {
     setBusy(true);
     setError(null);
     try {
-      const linked = await client.linkAthlete(invite);
-      setInvite("");
+      const linked = await client.linkAthlete(code);
+      setAdding(false);
       setAthletes((prev) => {
         const rest = prev.filter((a) => a.athlete_id !== linked.athlete_id);
         return [linked.athlete, ...rest];
@@ -137,8 +132,11 @@ function CoachDashboard({ token }: { token: string }) {
   return (
     <>
       <header className="coach-hero">
-        <p className="field-kicker">{portalTx(locale, "portal")}</p>
-        <h1>{portalTx(locale, "portalTitle")}</h1>
+        <h1>
+          {athletes.length
+            ? portalTx(locale, "roster")
+            : portalTx(locale, "welcome") + (me?.name ? ", " + me.name.split(" ")[0] : "")}
+        </h1>
         {editingName ? (
           <form className="coach-name" onSubmit={handleName}>
             <label className="coach-field">
@@ -168,62 +166,36 @@ function CoachDashboard({ token }: { token: string }) {
             {me?.name ? (
               <>
                 {portalTx(locale, "seenAs")} <strong>{me.name}</strong>
-                {me.name_editable ? (
-                  <button
-                    type="button"
-                    className="coach-link-btn"
-                    onClick={() => {
-                      setName(me.name ?? "");
-                      setEditingName(true);
-                    }}
-                  >
-                    {portalTx(locale, "editNote")}
-                  </button>
-                ) : null}
               </>
+            ) : (
+              portalTx(locale, "yourNameHelp")
+            )}
+            {me?.name_editable || !me?.name ? (
+              <button
+                type="button"
+                className="coach-link-btn"
+                onClick={() => {
+                  setName(me?.name ?? "");
+                  setEditingName(true);
+                }}
+              >
+                {portalTx(locale, me?.name ? "editNote" : "addName")}
+              </button>
             ) : null}
-            <span className="coach-hero__email">{me?.email ?? "—"}</span>
           </p>
         )}
       </header>
 
-      <form className="coach-linkbar" onSubmit={handleLink}>
-        <label className="coach-field">
-          <span>{portalTx(locale, "inviteCode")}</span>
-          <input
-            className="coach-invite"
-            inputMode="text"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            maxLength={12}
-            aria-describedby="invite-help"
-            placeholder={portalTx(locale, "invitePh")}
-            value={invite}
-            onChange={(e) => setInvite(normalizeInviteCode(e.target.value))}
-          />
-        </label>
-        <button
-          type="submit"
-          className="btn btn--primary"
-          disabled={busy || !inviteCodeReady(invite)}
-        >
-          {busy ? portalTx(locale, "linking") : portalTx(locale, "linkAthlete")}
+      {error ? <div className="alert-error" role="alert">{error}</div> : null}
+
+      {athletes.length ? <AthleteRoster athletes={athletes} /> : null}
+      {adding || !athletes.length ? (
+        <AddAthlete first={!athletes.length} busy={busy} onLink={handleLink} />
+      ) : (
+        <button type="button" className="btn btn--soft coach-add" onClick={() => setAdding(true)}>
+          + {portalTx(locale, "addAthlete")}
         </button>
-        <p id="invite-help" className="coach-help coach-linkbar__help">
-          {portalTx(locale, "inviteHelp")}
-        </p>
-      </form>
-
-      {error ? <div className="alert-error">{error}</div> : null}
-
-      <section className="coach-section">
-        <h2 className="coach-section-title">
-          {portalTx(locale, "roster")}
-          {athletes.length ? ` (${athletes.length})` : ""}
-        </h2>
-        <AthleteRoster athletes={athletes} />
-      </section>
+      )}
       <CoachToast message={toast} />
     </>
   );
@@ -256,7 +228,7 @@ export function CoachPortalApp() {
       if (mode === "register") {
         // The account exists either way; the name can be set later from the roster.
         await createCoachPortalClient({ getToken: () => result.access_token })
-          .activate(name)
+          .activate({ name })
           .catch(() => undefined);
       }
       writeCoachToken(result.access_token);
@@ -270,18 +242,22 @@ export function CoachPortalApp() {
   return (
     <main className="relative z-10 flex min-h-dvh flex-col">
       <SiteTopbar
+        portal
         end={
           sessionReady && token ? (
-            <button
-              type="button"
-              className="btn btn--ghost coach-signout"
-              onClick={() => {
-                clearCoachToken();
-                setAuthError(null);
-              }}
-            >
-              {portalTx(locale, "signOut")}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn--ghost coach-signout"
+                onClick={() => {
+                  clearCoachToken();
+                  setAuthError(null);
+                }}
+              >
+                {portalTx(locale, "signOut")}
+              </button>
+              <UnitToggle />
+            </>
           ) : (
             <Link href="/" className="btn btn--ghost coach-signout">
               {portalTx(locale, "homeStudio")}

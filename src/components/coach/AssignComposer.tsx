@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
-import { kg } from "@/lib/coachSignals";
+import { loadLabel, type WeightUnit } from "@/lib/weightUnit";
 import {
   blankTrainingDays,
   buildWeeklyPlanPayload,
   buildWorkoutPayload,
+  convertDrafts,
   displayDayFocus,
   emptyWeekDraft,
   emptyWorkoutExercises,
@@ -28,6 +29,8 @@ import type {
   WorkoutExerciseDraft,
 } from "@/lib/coachPortalTypes";
 
+import { useUnit } from "./UnitToggle";
+
 type Mode = "workout" | "weekly_plan";
 
 const NEW_EXERCISE: WorkoutExerciseDraft = { name: "", sets: 3, reps: "8", weight: "" };
@@ -35,8 +38,10 @@ const NEW_EXERCISE: WorkoutExerciseDraft = { name: "", sets: 3, reps: "8", weigh
 function ExerciseRows({
   rows,
   onChange,
+  unit,
   keepOne = false,
 }: {
+  unit: WeightUnit;
   rows: WorkoutExerciseDraft[];
   onChange: (rows: WorkoutExerciseDraft[]) => void;
   /** The workout form always shows one row; week days can have none. */
@@ -57,12 +62,13 @@ function ExerciseRows({
                   {portalTx(locale, "exercise")}
                   {ex.last ? (
                     <em className="coach-ex-row__last tabular-nums">
-                      {portalTx(locale, "lastTime")}: {kg(ex.last.weight_kg, locale)} kg × {ex.last.reps}
+                      {portalTx(locale, "lastTime")}: {loadLabel(ex.last.weight_kg, unit, locale)} × {ex.last.reps}
                     </em>
                   ) : null}
                 </span>
                 <input
                   value={ex.name}
+                  list="known-lifts"
                   maxLength={120}
                   placeholder={portalTx(locale, "exercisePh")}
                   onChange={(e) => patch(index, { name: e.target.value })}
@@ -89,7 +95,7 @@ function ExerciseRows({
                 />
               </label>
               <label className="coach-field">
-                <span>{portalTx(locale, "weightKg")}</span>
+                <span>{portalTx(locale, "weight")} ({unit})</span>
                 <input
                   inputMode="decimal"
                   value={ex.weight ?? ""}
@@ -133,7 +139,10 @@ export function AssignComposer({
   templates = [],
   weekTemplate = null,
   defaultDate,
+  knownLifts = [],
 }: {
+  /** Lifts this athlete already does, offered while typing. */
+  knownLifts?: string[];
   /** Recent sessions to repeat with progression. */
   templates?: SessionTemplate[] | null;
   weekTemplate?: WeekTemplateDay[] | null;
@@ -148,7 +157,6 @@ export function AssignComposer({
   const locale = useLocale();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [title, setTitle] = useState("");
-  const [focus, setFocus] = useState("");
   const [notes, setNotes] = useState("");
   const [pickedDate, setDate] = useState<string | null>(null);
   const date = pickedDate ?? defaultDate ?? todayIsoDate();
@@ -160,17 +168,27 @@ export function AssignComposer({
   const [days, setDays] = useState<WeekDayDraft[]>(emptyWeekDraft());
   const [hint, setHint] = useState<string | null>(null);
   const [source, setSource] = useState<string>("blank");
+  const unit = useUnit();
+  const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
+  if (typedIn !== unit) {
+    // The coach switched units with loads already typed.
+    setTypedIn(unit);
+    setExercises(convertDrafts(exercises, typedIn, unit));
+    setDays(
+      days.map((day) => ({ ...day, exercises: convertDrafts(day.exercises ?? [], typedIn, unit) })),
+    );
+  }
 
   function pickTemplate(template: SessionTemplate | null) {
     setHint(null);
     setSource(template ? template.title : "blank");
     setTitle(template?.title ?? "");
-    setExercises(template ? exercisesFromTemplate(template) : emptyWorkoutExercises());
+    setExercises(template ? exercisesFromTemplate(template, unit) : emptyWorkoutExercises());
   }
 
   function pickCurrentWeek(on: boolean) {
     setHint(null);
-    setDays(on && weekTemplate ? weekFromTemplate(weekTemplate) : emptyWeekDraft());
+    setDays(on && weekTemplate ? weekFromTemplate(weekTemplate, unit) : emptyWeekDraft());
     setSource(on ? "week" : "blank");
   }
 
@@ -193,15 +211,11 @@ export function AssignComposer({
     e.preventDefault();
     const payload = buildWorkoutPayload({
       title,
-      focus,
       notes,
+      unit,
       scheduled_date: date,
       exercises,
     });
-    if (!payload.title) {
-      setHint(portalTx(locale, "needTitle"));
-      return;
-    }
     if (!date || date < todayIsoDate()) {
       setHint(portalTx(locale, "pastDate"));
       return;
@@ -213,7 +227,6 @@ export function AssignComposer({
     setHint(null);
     if (await onAssign(payload)) {
       setTitle("");
-      setFocus("");
       setNotes("");
       setDate(null);
       setExercises(emptyWorkoutExercises());
@@ -237,7 +250,7 @@ export function AssignComposer({
     }
     setHint(null);
     const sent = await onAssign(
-      buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale }),
+      buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
     );
     if (sent) {
       setWeekTitle("");
@@ -304,7 +317,11 @@ export function AssignComposer({
           {tab("weekly_plan", portalTx(locale, "assignWeek"))}
         </div>
       </div>
-      <p className="coach-lead">{portalTx(locale, "assignLead")}</p>
+      <datalist id="known-lifts">
+        {knownLifts.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
 
       {starters.length ? (
         <div className="coach-start" role="group" aria-label={portalTx(locale, "startFrom")}>
@@ -334,15 +351,6 @@ export function AssignComposer({
               />
             </label>
             <label className="coach-field">
-              <span>{portalTx(locale, "workoutFocus")}</span>
-              <input
-                value={focus}
-                maxLength={200}
-                placeholder={portalTx(locale, "focusPh")}
-                onChange={(e) => setFocus(e.target.value)}
-              />
-            </label>
-            <label className="coach-field">
               <span>{portalTx(locale, "workoutDate")}</span>
               <input
                 type="date"
@@ -353,7 +361,7 @@ export function AssignComposer({
             </label>
           </div>
 
-          <ExerciseRows rows={exercises} onChange={setExercises} keepOne />
+          <ExerciseRows rows={exercises} onChange={setExercises} unit={unit} keepOne />
 
           <label className="coach-field">
             <span>{portalTx(locale, "assignmentNote")}</span>
@@ -416,16 +424,7 @@ export function AssignComposer({
                             value={displayDayFocus(locale, day)}
                             maxLength={120}
                             placeholder={portalTx(locale, "dayFocus")}
-                            onChange={(e) => patchDay(index, { focus: e.target.value })}
-                          />
-                        </label>
-                        <label className="coach-field">
-                          <span className="sr-only">{portalTx(locale, "dayMuscles")}</span>
-                          <input
-                            value={day.muscles}
-                            maxLength={120}
-                            placeholder={portalTx(locale, "dayMuscles")}
-                            onChange={(e) => patchDay(index, { muscles: e.target.value })}
+                            onChange={(e) => patchDay(index, { focus: e.target.value, muscles: "" })}
                           />
                         </label>
                       </>
@@ -434,6 +433,7 @@ export function AssignComposer({
                   {rest ? null : (
                     <ExerciseRows
                       rows={day.exercises ?? []}
+                      unit={unit}
                       onChange={(rows) => patchDay(index, { exercises: rows })}
                     />
                   )}

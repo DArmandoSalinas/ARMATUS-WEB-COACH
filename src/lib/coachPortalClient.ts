@@ -13,6 +13,7 @@ import type {
   CoachMe,
   CoachNoteResponse,
   LinkAthleteResponse,
+  ReportShare,
   ReportWindow,
   UnlinkResponse,
 } from "./coachPortalTypes";
@@ -116,13 +117,16 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         body: JSON.stringify({ email, password }),
       });
     },
-    /** Also saves the name athletes see, when given. */
-    activate(name?: string) {
+    /** Also saves the name athletes see and the coach's unit, when given. */
+    activate(profile: { name?: string; weight_unit?: string } = {}) {
       return request<{ account_kind: string; user_id: number }>(
         "/api/coach-portal/activate",
         {
           method: "POST",
-          body: JSON.stringify(name?.trim() ? { name: name.trim() } : {}),
+          body: JSON.stringify({
+            ...(profile.name?.trim() ? { name: profile.name.trim() } : {}),
+            ...(profile.weight_unit ? { weight_unit: profile.weight_unit } : {}),
+          }),
         },
       );
     },
@@ -147,6 +151,12 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
       return request<AssignPlanResponse>(
         `/api/coach-portal/athletes/${athleteId}/assign-plan?${clientDateQuery()}`,
         { method: "POST", body: JSON.stringify(payload) },
+      );
+    },
+    shareReport(athleteId: number, days: ReportWindow) {
+      return request<ReportShare>(
+        `/api/coach-portal/athletes/${athleteId}/share?days=${days}&${clientDateQuery()}`,
+        { method: "POST" },
       );
     },
     unlink(athleteId: number) {

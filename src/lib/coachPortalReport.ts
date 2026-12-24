@@ -1,5 +1,6 @@
 import { portalTx } from "./coachPortalCopy";
 import type { Locale } from "./i18n";
+import { loadLabel, type WeightUnit } from "./weightUnit";
 import type {
   AthleteReport,
   UpcomingSession,
@@ -169,15 +170,15 @@ export function formatLoad(
   sets: number | null | undefined,
   reps: string | number | null | undefined,
   weight: number | null | undefined,
-  unit: string | null | undefined,
+  unit: WeightUnit = "kg",
+  locale: Locale = "en",
 ): string {
   const setLabel = sets == null ? "—" : String(sets);
   const repLabel = reps == null || reps === "" ? "—" : String(reps);
   const base = `${setLabel}×${repLabel}`;
   if (weight == null) return base;
-  const unitLabel = (unit || "kg").trim() || "kg";
-  const weightLabel = Number.isInteger(weight) ? String(weight) : String(Math.round(weight * 10) / 10);
-  return `${base} @ ${weightLabel} ${unitLabel}`;
+  // The API sends every load in kilograms, whatever the plan was written in.
+  return base + " @ " + loadLabel(weight, unit, locale);
 }
 
 function compactRepNumber(value: number): string {
@@ -226,14 +227,16 @@ export function formatActualLoad(
     | "actual_set_reps"
     | "actual_weight"
     | "prescribed_reps"
-    | "prescribed_unit"
   >,
+  unit: WeightUnit = "kg",
+  locale: Locale = "en",
 ): string {
   return formatLoad(
     exercise.actual_sets,
     formatActualReps(exercise),
     exercise.actual_weight,
-    exercise.prescribed_unit,
+    unit,
+    locale,
   );
 }
 

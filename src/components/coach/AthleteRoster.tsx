@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
-import { displayShared } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
 import { todayIsoDate } from "@/lib/coachPortalPlan";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
-import { readinessLevel, rosterHasCheckin } from "@/lib/coachPortalReport";
 import {
   byPriority,
   signalViews,
@@ -17,50 +15,33 @@ import {
   statusOf,
 } from "@/lib/coachSignals";
 import type { CoachStatus, LinkedAthlete } from "@/lib/coachPortalTypes";
+import type { Locale } from "@/lib/i18n";
+import { useUnit } from "./UnitToggle";
 
-function formatPct(value: number, locale: "es" | "en"): string {
-  return `${value.toLocaleString(locale === "en" ? "en-US" : "es-MX", {
-    maximumFractionDigits: 1,
-  })}%`;
-}
-
-function lastWorkoutLabel(
-  athlete: LinkedAthlete,
-  locale: "es" | "en",
-): string {
-  if (athlete.last_workout === null && athlete.consent.logs === false) {
-    return displayShared(null, locale);
-  }
-  if (!athlete.last_workout) return portalTx(locale, "noWorkout");
-  const w = athlete.last_workout;
-  const volume =
-    typeof w.total_volume_kg === "number"
-      ? ` · ${Math.round(w.total_volume_kg).toLocaleString(
-          locale === "en" ? "en-US" : "es-MX",
-        )} kg`
-      : "";
-  return `${formatDay(w.date, locale)} · ${w.muscle_groups || "—"}${volume}`;
-}
-
-function readinessLabel(athlete: LinkedAthlete, locale: "es" | "en"): string {
-  if (athlete.readiness === null) return displayShared(null, locale);
-  if (!rosterHasCheckin(athlete.readiness)) return portalTx(locale, "noCheckins");
-  const checkin = athlete.readiness.last_checkin;
-  if (checkin?.readiness) {
-    return `${readinessLevel(checkin.readiness, locale)} · ${formatDay(checkin.date, locale)}`;
-  }
-  const sleep = checkin?.sleep_hours;
-  const bits = [
-    sleep != null ? `${portalTx(locale, "sleep")} ${sleep} h` : null,
-    checkin?.energy != null
-      ? `${portalTx(locale, "energy")} ${checkin.energy}`
-      : null,
-  ].filter(Boolean);
-  return bits.join(" · ") || portalTx(locale, "noCheckins");
+/** "3 of 4 workouts in 7 days · Last: today, Upper". */
+export function weekLine(athlete: LinkedAthlete, locale: Locale): string | null {
+  if (!athlete.consent.logs) return null;
+  const last = athlete.last_workout;
+  if (!last) return portalTx(locale, "noWorkout");
+  const done = athlete.sessions_7d ?? 0;
+  const goal = athlete.planned_per_week;
+  const count = portalTx(locale, goal ? "weekOf" : done === 1 ? "weekOne" : "weekMany")
+    .replace("{n}", String(done))
+    .replace("{m}", String(goal ?? ""));
+  const day = formatDay(last.date, locale);
+  return (
+    count +
+    " · " +
+    portalTx(locale, "lastWorkout") +
+    ": " +
+    day.charAt(0).toLowerCase() +
+    day.slice(1) +
+    (last.muscle_groups ? ", " + last.muscle_groups : "")
+  );
 }
 
 /** The last seven days, oldest first, with today at the end. */
-function WeekDots({ days, locale }: { days: string[]; locale: "es" | "en" }) {
+function WeekDots({ days, locale }: { days: string[]; locale: Locale }) {
   const trained = new Set(days);
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
@@ -74,7 +55,7 @@ function WeekDots({ days, locale }: { days: string[]; locale: "es" | "en" }) {
     <div
       className="coach-dots"
       role="img"
-      aria-label={`${portalTx(locale, "trainedDays")}: ${trained.size}`}
+      aria-label={portalTx(locale, "trainedDays") + ": " + trained.size}
     >
       {week.map((day) => (
         <span key={day.iso} className={trained.has(day.iso) ? "is-on" : undefined}>
@@ -85,13 +66,22 @@ function WeekDots({ days, locale }: { days: string[]; locale: "es" | "en" }) {
   );
 }
 
+export function StatusPill({ athlete }: { athlete: Pick<LinkedAthlete, "status" | "consent"> }) {
+  const locale = useLocale();
+  const status = statusOf(athlete);
+  return (
+    <span className={"coach-pill coach-pill--status-" + status}>
+      {status === "quiet" && !athlete.consent.logs
+        ? portalTx(locale, "statusPrivate")
+        : STATUS_LABEL[locale][status]}
+    </span>
+  );
+}
+
 export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
   const locale = useLocale();
+  const unit = useUnit();
   const [filter, setFilter] = useState<CoachStatus | "all">("all");
-
-  if (athletes.length === 0) {
-    return <p className="coach-empty">{portalTx(locale, "rosterEmpty")}</p>;
-  }
 
   const counts = statusCounts(athletes);
   // The chosen group can empty out after a refresh; show everyone then.
@@ -103,7 +93,7 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
     <button
       key={key}
       type="button"
-      className={`coach-chip${active === key ? " is-on" : ""}`}
+      className={"coach-chip" + (active === key ? " is-on" : "")}
       aria-pressed={active === key}
       onClick={() => setFilter(key)}
     >
@@ -113,87 +103,52 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
 
   return (
     <>
-    {counts.length > 1 ? (
-      <div className="coach-auth__tabs coach-filter" role="group" aria-label={portalTx(locale, "filterLabel")}>
-        {chip("all", portalTx(locale, "filterAll"), athletes.length)}
-        {counts.map((row) => chip(row.status, STATUS_LABEL[locale][row.status], row.count))}
-      </div>
-    ) : null}
-    <div className="coach-roster">
-      {visible.map((athlete) => {
-        const status = statusOf(athlete);
-        const views = signalViews(athlete.signals, locale);
-        return (
-          <article
-            key={athlete.athlete_id}
-            className={`coach-card coach-card--${status}`}
-          >
-            <div className="coach-card__head">
-              <div>
-                <h2 className="coach-card__name">
-                  {athlete.name?.trim() ||
-                    `${portalTx(locale, "unnamedAthlete")} ${athlete.athlete_id}`}
-                </h2>
-                <p className="coach-card__goal">
-                  {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
-                </p>
-              </div>
-              <span className={`coach-pill coach-pill--status-${status}`}>
-                {status === "quiet" && !athlete.consent.logs
-                  ? portalTx(locale, "statusPrivate")
-                  : STATUS_LABEL[locale][status]}
-              </span>
-            </div>
-
-            {views.length ? (
-              <ul className="coach-signals">
-                {views.slice(0, 3).map((view) => (
-                  <li key={view.code} className={`coach-signal coach-signal--${view.tone}`}>
-                    {view.text}
-                  </li>
-                ))}
-              </ul>
-            ) : status === "on_track" ? (
-              <p className="coach-help">{portalTx(locale, "goodToGo")}</p>
-            ) : null}
-
-            {athlete.trained_days ? <WeekDots days={athlete.trained_days} locale={locale} /> : null}
-
-            <dl className="coach-metrics">
-              <div>
-                <dt>{portalTx(locale, "adherence7")}</dt>
-                <dd className="tabular-nums">
-                  {displayShared(athlete.adherence_7d_pct, locale, (n) =>
-                    formatPct(n, locale),
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>{portalTx(locale, "sessions7")}</dt>
-                <dd className="tabular-nums">
-                  {displayShared(athlete.sessions_7d, locale)}
-                </dd>
-              </div>
-              <div>
-                <dt>{portalTx(locale, "lastWorkout")}</dt>
-                <dd>{lastWorkoutLabel(athlete, locale)}</dd>
-              </div>
-              <div>
-                <dt>{portalTx(locale, "readiness")}</dt>
-                <dd>{readinessLabel(athlete, locale)}</dd>
-              </div>
-            </dl>
-
+      {athletes.length > 3 && counts.length > 1 ? (
+        <div className="coach-auth__tabs coach-filter" role="group" aria-label={portalTx(locale, "filterLabel")}>
+          {chip("all", portalTx(locale, "filterAll"), athletes.length)}
+          {counts.map((row) => chip(row.status, STATUS_LABEL[locale][row.status], row.count))}
+        </div>
+      ) : null}
+      <div className="coach-roster">
+        {visible.map((athlete) => {
+          const status = statusOf(athlete);
+          const views = signalViews(athlete.signals, locale, unit);
+          const line = weekLine(athlete, locale);
+          return (
             <Link
-              href={`/coach/${athlete.athlete_id}`}
-              className="btn btn--soft coach-card__open"
+              key={athlete.athlete_id}
+              href={"/coach/" + athlete.athlete_id}
+              className={"coach-card coach-card--" + status}
             >
-              {portalTx(locale, "openAthlete")}
+              <div className="coach-card__head">
+                <div>
+                  <h2 className="coach-card__name">
+                    {athlete.name?.trim() ||
+                      portalTx(locale, "unnamedAthlete") + " " + athlete.athlete_id}
+                  </h2>
+                  <p className="coach-card__goal">
+                    {formatAthleteGoal(athlete.goal, locale) || portalTx(locale, "noGoal")}
+                  </p>
+                </div>
+                <StatusPill athlete={athlete} />
+              </div>
+
+              {views.length ? (
+                <ul className="coach-signals">
+                  {views.slice(0, 3).map((view) => (
+                    <li key={view.code} className={"coach-signal coach-signal--" + view.tone}>
+                      {view.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {athlete.trained_days ? <WeekDots days={athlete.trained_days} locale={locale} /> : null}
+              {line ? <p className="coach-card__line tabular-nums">{line}</p> : null}
             </Link>
-          </article>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
     </>
   );
 }

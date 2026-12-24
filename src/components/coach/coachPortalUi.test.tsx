@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AssignComposer } from "./AssignComposer";
-import { AthleteReportPanel } from "./AthleteReportPanel";
+import { AddAthlete } from "./AddAthlete";
+import { SessionsView, SummaryView } from "./AthleteReportPanel";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachNoteComposer } from "./CoachNoteComposer";
 import type { AthleteReport, LinkedAthlete } from "@/lib/coachPortalTypes";
@@ -116,23 +117,24 @@ const report: AthleteReport = {
   consent: { logs: true, readiness: true, plan: true, injuries: true },
 };
 
-describe("AthleteReportPanel rendering", () => {
-  it("renders prescribed vs actual, human phase labels, and the note composer", () => {
-    const html = renderToStaticMarkup(
-      createElement(AthleteReportPanel, {
-        report,
-        days: 30,
-        loading: false,
-        onDays: () => undefined,
-        onSaveNote: async () => ({
-          log_id: 91,
-          coach_note: "Keep the bar close.",
-          coach_noted_at: "2026-12-19T10:00:00Z",
-          coach_name: "Diego",
-        }),
+/** Both report tabs, as a coach would read them. */
+function renderReport(data: AthleteReport): string {
+  const shared = { report: data, days: 30 as const, loading: false, onDays: () => undefined };
+  return [
+    renderToStaticMarkup(createElement(SummaryView, shared)),
+    renderToStaticMarkup(
+      createElement(SessionsView, {
+        ...shared,
+        onSaveNote: async () => ({ log_id: 91, coach_note: null, coach_noted_at: null, coach_name: null }),
       }),
-    );
-    assert.match(html, /Prescrito vs\. real/);
+    ),
+  ].join("");
+}
+
+describe("athlete report tabs", () => {
+  it("renders prescribed vs actual, human phase labels, and the note composer", () => {
+    const html = renderReport(report);
+    assert.match(html, /Hizo 1 de 3 entrenos · 1 a medias · 1 sin hacer/);
     assert.match(html, /50%/);
     assert.match(html, /Hinge day/);
     assert.match(html, /RDL/);
@@ -140,17 +142,15 @@ describe("AthleteReportPanel rendering", () => {
     assert.match(html, /Superado/);
     assert.match(html, /Acumulación de hipertrofia/);
     assert.doesNotMatch(html, /hypertrophy_accumulation/);
-    assert.match(html, /Nota del coach/);
+    assert.match(html, /Tu nota/);
     assert.match(html, /Keep the bar close/);
     assert.match(html, /6\/5\/5/);
-    assert.match(html, /Nota de asignación/);
+    assert.match(html, /Indicaciones/);
     assert.match(html, /Controla la bajada, 2 RIR/);
   });
 
   it("hides profile readiness defaults when there are no check-ins", () => {
-    const html = renderToStaticMarkup(
-      createElement(AthleteReportPanel, {
-        report: {
+    const html = renderReport({
           ...report,
           readiness: {
             checkin_count: 0,
@@ -161,21 +161,14 @@ describe("AthleteReportPanel rendering", () => {
             fatigue_level: null,
             trend: [],
           },
-        },
-        days: 30,
-        loading: false,
-        onDays: () => undefined,
-      }),
-    );
-    assert.match(html, /Sin check-ins/);
-    assert.doesNotMatch(html, /Sueño: 7h/);
+        });
+    assert.match(html, /No ha respondido cómo se siente/);
+    assert.doesNotMatch(html, /Sueño: 7 h/);
     assert.doesNotMatch(html, /Estrés: Moderate/);
   });
 
   it("shows an active weekly plan when the API has a plan without a phase", () => {
-    const html = renderToStaticMarkup(
-      createElement(AthleteReportPanel, {
-        report: {
+    const html = renderReport({
           ...report,
           plan: {
             has_plan: true,
@@ -184,20 +177,13 @@ describe("AthleteReportPanel rendering", () => {
             key_lifts: [],
             weekly_hard_sets: null,
           },
-        },
-        days: 30,
-        loading: false,
-        onDays: () => undefined,
-      }),
-    );
-    assert.match(html, /Plan activo/);
+        });
+    assert.match(html, /Tiene plan/);
     assert.doesNotMatch(html, /Plan<\/h3>\s*<p class="coach-stat__value">—/);
   });
 
   it("does not treat an assignment note as editable coach feedback", () => {
-    const html = renderToStaticMarkup(
-      createElement(AthleteReportPanel, {
-        report: {
+    const html = renderReport({
           ...report,
           recent_sessions: [],
           prescribed_vs_actual: {
@@ -232,38 +218,20 @@ describe("AthleteReportPanel rendering", () => {
               },
             ],
           },
-        },
-        days: 7,
-        loading: false,
-        onDays: () => undefined,
-        onSaveNote: async () => ({
-          log_id: 77,
-          coach_note: null,
-          coach_noted_at: null,
-          coach_name: null,
-        }),
-      }),
-    );
+        });
     assert.match(html, /50%/);
     assert.doesNotMatch(html, /100%/);
     assert.match(html, /3×8\/8\/7/);
     assert.doesNotMatch(html, /3×23/);
-    assert.match(html, /Nota de asignación/);
+    assert.match(html, /Indicaciones/);
     assert.match(html, /Controla la bajada, 2 RIR/);
     assert.match(html, /Guardar nota/);
     assert.doesNotMatch(html, /Borrar nota/);
   });
 
   it("stays quiet when prescribed_vs_actual is missing", () => {
-    const html = renderToStaticMarkup(
-      createElement(AthleteReportPanel, {
-        report: { ...report, prescribed_vs_actual: null, plan: { ...report.plan!, phase: "hypertrophy_accumulation" } },
-        days: 30,
-        loading: false,
-        onDays: () => undefined,
-      }),
-    );
-    assert.doesNotMatch(html, /Prescrito vs\. real/);
+    const html = renderReport({ ...report, prescribed_vs_actual: null, plan: { ...report.plan!, phase: "hypertrophy_accumulation" } });
+    assert.doesNotMatch(html, /Lo planeado/);
     assert.match(html, /Acumulación de hipertrofia/);
   });
 });
@@ -282,7 +250,7 @@ describe("CoachNoteComposer", () => {
         }),
       }),
     );
-    assert.match(html, /Nota del coach/);
+    assert.match(html, /Tu nota/);
     assert.match(html, /Guardar nota/);
     assert.match(html, /maxLength="1000"|maxlength="1000"/);
   });
@@ -336,9 +304,21 @@ describe("AthleteRoster triage", () => {
     const html = renderToStaticMarkup(createElement(AthleteRoster, { athletes }));
     assert.match(html, /Fuerza/);
     assert.doesNotMatch(html, />strength</);
-    assert.match(html, /Sin check-ins/);
+    assert.match(html, /Todavía no registra entrenos/);
     assert.doesNotMatch(html, /7h · Moderate/);
     assert.doesNotMatch(html, /Nada pendiente/);
+  });
+});
+
+describe("AddAthlete", () => {
+  it("shows the two steps, the code box and a message ready to send", () => {
+    const html = renderToStaticMarkup(
+      createElement(AddAthlete, { first: true, busy: false, onLink: () => undefined }),
+    );
+    assert.match(html, /Agrega a tu primer atleta/);
+    assert.match(html, /Perfil → Mi coach/);
+    assert.match(html, /placeholder="K7M2PQ"/);
+    assert.match(html, /wa\.me/);
   });
 });
 

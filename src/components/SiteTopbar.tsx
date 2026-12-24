@@ -10,9 +10,11 @@ import { ThemeToggle } from "./ThemeToggle";
 
 type SiteTopbarProps = {
   end?: ReactNode;
+  /** Inside the coach portal the link to it is noise. */
+  portal?: boolean;
 };
 
-export function SiteTopbar({ end }: SiteTopbarProps) {
+export function SiteTopbar({ end, portal = false }: SiteTopbarProps) {
   const locale = useLocale();
   return (
     <>
@@ -22,14 +24,16 @@ export function SiteTopbar({ end }: SiteTopbarProps) {
         </Link>
         <div className="site-topbar__end">
           {end}
-          <Link href="/coach" className="site-topbar__portal">
-            {tx(locale, "navPortal")}
-          </Link>
+          {portal ? null : (
+            <Link href="/coach" className="site-topbar__portal">
+              {tx(locale, "navPortal")}
+            </Link>
+          )}
           <LocaleToggle />
           <ThemeToggle />
         </div>
       </header>
-      <RecentRoutines />
+      {portal ? null : <RecentRoutines />}
     </>
   );
 }

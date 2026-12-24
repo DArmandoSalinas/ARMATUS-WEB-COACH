@@ -81,7 +81,6 @@ describe("actual reps formatting", () => {
         actual_set_reps: [8, 8, 7],
         actual_weight: 60,
         prescribed_reps: "8",
-        prescribed_unit: "kg",
       }),
       "3×8/8/7 @ 60 kg",
     );
@@ -102,7 +101,6 @@ describe("actual reps formatting", () => {
         actual_reps: 24,
         actual_weight: 60,
         prescribed_reps: "8",
-        prescribed_unit: "kg",
       }),
       "3×8 @ 60 kg",
     );
