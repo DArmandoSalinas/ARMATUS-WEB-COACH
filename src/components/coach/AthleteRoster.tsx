@@ -28,14 +28,15 @@ export function weekLine(athlete: LinkedAthlete, locale: Locale): string | null 
   const count = portalTx(locale, goal ? "weekOf" : done === 1 ? "weekOne" : "weekMany")
     .replace("{n}", String(done))
     .replace("{m}", String(goal ?? ""));
+  // Spanish writes day names in lower case, English does not; "today" is lower case in both.
   const day = formatDay(last.date, locale);
+  const lastDay = locale === "en" && day !== portalTx(locale, "today") ? day : day.charAt(0).toLowerCase() + day.slice(1);
   return (
     count +
     " · " +
     portalTx(locale, "lastWorkout") +
     ": " +
-    day.charAt(0).toLowerCase() +
-    day.slice(1) +
+    lastDay +
     (last.muscle_groups ? ", " + last.muscle_groups : "")
   );
 }

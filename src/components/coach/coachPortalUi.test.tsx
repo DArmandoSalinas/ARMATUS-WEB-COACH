@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AssignComposer } from "./AssignComposer";
 import { AddAthlete } from "./AddAthlete";
 import { SessionsView, SummaryView } from "./AthleteReportPanel";
-import { AthleteRoster } from "./AthleteRoster";
+import { AthleteRoster, weekLine } from "./AthleteRoster";
 import { CoachNoteComposer } from "./CoachNoteComposer";
 import type { AthleteReport, LinkedAthlete } from "@/lib/coachPortalTypes";
 
@@ -340,3 +340,16 @@ describe("AssignComposer localization", () => {
   });
 });
 
+
+describe("last workout day", () => {
+  it("is capitalized in English and lower case in Spanish", () => {
+    const athlete = {
+      consent: { logs: true },
+      sessions_7d: 2,
+      planned_per_week: 4,
+      last_workout: { date: "2025-12-23", muscle_groups: "" },
+    } as unknown as LinkedAthlete;
+    assert.match(weekLine(athlete, "en") ?? "", /: Tue, Dec 23/);
+    assert.match(weekLine(athlete, "es") ?? "", /: mar/);
+  });
+});
