@@ -3,7 +3,7 @@ import {
   classifyPortalError,
   extractApiDetail,
 } from "./coachPortalErrors";
-import { normalizeInviteCode } from "./coachPortalPlan";
+import { clientDateQuery, normalizeInviteCode } from "./coachPortalPlan";
 import type {
   AssignPlanPayload,
   AssignPlanResponse,
@@ -116,17 +116,21 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         body: JSON.stringify({ email, password }),
       });
     },
-    activate() {
+    /** Also saves the name athletes see, when given. */
+    activate(name?: string) {
       return request<{ account_kind: string; user_id: number }>(
         "/api/coach-portal/activate",
-        { method: "POST", body: JSON.stringify({}) },
+        {
+          method: "POST",
+          body: JSON.stringify(name?.trim() ? { name: name.trim() } : {}),
+        },
       );
     },
     me() {
       return request<CoachMe>("/api/coach-portal/me");
     },
     listAthletes() {
-      return request<AthletesResponse>("/api/coach-portal/athletes");
+      return request<AthletesResponse>(`/api/coach-portal/athletes?${clientDateQuery()}`);
     },
     linkAthlete(inviteCode: string) {
       return request<LinkAthleteResponse>("/api/coach-portal/link", {
@@ -136,12 +140,12 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
     },
     report(athleteId: number, days: ReportWindow) {
       return request<AthleteReport>(
-        `/api/coach-portal/athletes/${athleteId}/report?days=${days}`,
+        `/api/coach-portal/athletes/${athleteId}/report?days=${days}&${clientDateQuery()}`,
       );
     },
     assignPlan(athleteId: number, payload: AssignPlanPayload) {
       return request<AssignPlanResponse>(
-        `/api/coach-portal/athletes/${athleteId}/assign-plan`,
+        `/api/coach-portal/athletes/${athleteId}/assign-plan?${clientDateQuery()}`,
         { method: "POST", body: JSON.stringify(payload) },
       );
     },

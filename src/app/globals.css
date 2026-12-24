@@ -2434,6 +2434,7 @@ html[data-theme="clara"] .ex-nav {
 .coach-section-title,
 .coach-report h2,
 .coach-assign h2,
+.coach-unlink h2,
 .coach-block h3,
 .coach-stat h3 {
   margin: 0;
@@ -2626,27 +2627,58 @@ html[data-theme="clara"] .ex-nav {
 .coach-week__row {
   display: grid;
   gap: 8px;
-  padding: 10px;
+}
+
+.coach-ex-row,
+.coach-week__day {
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: 14px;
 }
 
+.coach-week__day {
+  display: grid;
+  gap: 12px;
+}
+
+.coach-week__day .coach-ex-row {
+  padding: 0 0 12px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
 @media (min-width: 760px) {
   .coach-ex-row {
-    grid-template-columns: minmax(0, 1.6fr) 90px 90px auto;
+    grid-template-columns: minmax(0, 1fr) 84px 96px 110px 44px;
     align-items: end;
   }
 
   .coach-week__row {
-    grid-template-columns: 110px 150px minmax(0, 1fr) minmax(0, 1fr);
-    align-items: end;
+    grid-template-columns: 110px 160px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
   }
 }
 
 .coach-ex-row__remove {
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: 0.72rem;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.coach-ex-row__remove:hover:not(:disabled) {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.coach-ex-row__remove:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .coach-unlink__row,
@@ -2696,8 +2728,8 @@ html[data-theme="clara"] .ex-nav {
     grid-template-columns: 1fr;
   }
 
-  .coach-metrics {
-    grid-template-columns: 1fr;
+  .coach-metrics > :nth-child(n + 3) {
+    grid-column: 1 / -1;
   }
 
   .site-topbar {
@@ -2890,14 +2922,23 @@ html[data-theme="clara"] .coach-field select {
 }
 
 .coach-pva-session__aside {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.coach-pva-session__hint {
-  color: var(--text-secondary);
-  font-size: 0.72rem;
+.coach-pva-session__chevron {
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--text-secondary);
+  border-bottom: 2px solid var(--text-secondary);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-fast) var(--ease);
+}
+
+.coach-pva-session__chevron.is-open {
+  transform: translateY(2px) rotate(-135deg);
 }
 
 .coach-pva-session__body {
@@ -3090,4 +3131,228 @@ html[data-theme="clara"] .coach-pill--exceeded {
 
 html[data-theme="clara"] .coach-pill--under {
   color: #8a6d12;
+}
+
+/* Coach portal: spacing, hierarchy and small-screen polish */
+.coach-section {
+  display: grid;
+  gap: 14px;
+}
+
+.coach-lead {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.coach-help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.coach-linkbar__help {
+  grid-column: 1 / -1;
+}
+
+.coach-add {
+  justify-self: start;
+}
+
+.coach-form-row {
+  display: grid;
+  gap: 14px;
+}
+
+.coach-submit {
+  margin-top: 6px;
+}
+
+.coach-report__bar .coach-auth__tabs {
+  margin: 0;
+}
+
+.coach-stat__value small {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.coach-report__grid + .coach-block,
+.coach-block + .coach-block,
+.coach-split + .coach-block {
+  margin-top: 12px;
+}
+
+.coach-metrics dt,
+.coach-pva__counts dt,
+.coach-pva-table th,
+.coach-private,
+.coach-pill--muted,
+.coach-note__meta,
+.coach-note__count,
+.coach-note--assignment h4 {
+  color: var(--text-secondary);
+}
+
+.coach-pva__kpis {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.coach-pva__counts {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+}
+
+.coach-pill {
+  white-space: nowrap;
+}
+
+.coach-pva-session__toggle {
+  min-height: 44px;
+  align-items: center;
+}
+
+.coach-pva-session__toggle:focus-visible,
+.coach-ex-row__remove:focus-visible,
+.coach-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.coach-note {
+  padding: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
+
+.coach-note--assignment {
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+}
+
+.coach-note__body {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
+.coach-upcoming li {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+
+.coach-upcoming .coach-note__body {
+  margin-top: 6px;
+  font-size: 0.88rem;
+}
+
+.coach-list li:last-child,
+.coach-trend li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.coach-week__day.is-rest {
+  padding-block: 8px;
+}
+
+.coach-week__day.is-rest strong {
+  color: var(--text-secondary);
+}
+
+.coach-unlink,
+.coach-unlink__idle {
+  display: grid;
+  gap: 12px;
+}
+
+.coach-unlink p {
+  margin: 0;
+}
+
+.coach-unlink__idle .btn {
+  justify-self: start;
+}
+
+@media (min-width: 760px) {
+  .coach-form-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 180px;
+  }
+
+  .coach-submit {
+    justify-self: start;
+  }
+
+  .coach-unlink__idle {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+@media (max-width: 759px) {
+  .coach-ex-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+    align-items: end;
+  }
+
+  .coach-ex-row__name {
+    grid-column: 1 / -1;
+  }
+
+  .coach-week__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .coach-week__row > .coach-field:nth-of-type(n + 2) {
+    grid-column: 1 / -1;
+  }
+
+  .coach-field select {
+    font-size: 16px;
+  }
+
+  .coach-field textarea {
+    font-size: 16px;
+  }
+
+  .coach-card__head {
+    flex-wrap: wrap;
+  }
+
+  .coach-card__pills {
+    justify-content: flex-start;
+  }
+}
+
+.coach-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.coach-name .coach-field {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+
+.coach-link-btn {
+  margin-left: 8px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.coach-note__row .btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
 }

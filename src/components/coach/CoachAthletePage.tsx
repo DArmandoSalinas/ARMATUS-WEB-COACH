@@ -95,6 +95,17 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // The athlete may log a set while this tab is in the background.
+  useEffect(() => {
+    if (!ready) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      client.report(athleteId, days).then(setReport).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [athleteId, client, days, ready]);
+
   async function handleDays(next: ReportWindow) {
     setDays(next);
     setReportLoading(true);
@@ -108,7 +119,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     }
   }
 
-  async function handleAssign(payload: AssignPlanPayload) {
+  async function handleAssign(payload: AssignPlanPayload): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -119,8 +130,10 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       } catch {
         /* assignment already succeeded; keep the previous report */
       }
+      return true;
     } catch (err) {
       setError(portalErrorMessage(locale, err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -161,6 +174,18 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     );
   }
 
+  // Unlinked, or the first load failed: there is nothing to act on here.
+  if (!athlete) {
+    return (
+      <>
+        <div className="alert-error" role="alert">{error}</div>
+        <Link href="/coach" className="btn btn--soft coach-add">
+          {portalTx(locale, "backRoster")}
+        </Link>
+      </>
+    );
+  }
+
   return (
     <>
       <header className="coach-hero">
@@ -193,6 +218,7 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       />
 
       <section className="coach-unlink">
+        <h2>{portalTx(locale, "manage")}</h2>
         {confirmUnlink ? (
           <>
             <p>{portalTx(locale, "unlinkConfirm")}</p>
@@ -215,13 +241,16 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
             </div>
           </>
         ) : (
-          <button
-            type="button"
-            className="btn btn--danger"
-            onClick={() => setConfirmUnlink(true)}
-          >
-            {portalTx(locale, "unlink")}
-          </button>
+          <div className="coach-unlink__idle">
+            <p className="coach-help">{portalTx(locale, "unlinkHelp")}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => setConfirmUnlink(true)}
+            >
+              {portalTx(locale, "unlink")}
+            </button>
+          </div>
         )}
       </section>
       <CoachToast message={toast} />

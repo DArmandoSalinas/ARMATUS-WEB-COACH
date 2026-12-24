@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { formatStamp } from "@/lib/coachPortalDates";
 import { CoachPortalError } from "@/lib/coachPortalErrors";
 import {
   COACH_NOTE_MAX,
@@ -14,18 +15,19 @@ export function CoachNoteComposer({
   logId,
   note,
   notedAt,
-  coachName,
   onSave,
+  collapsed = false,
 }: {
   logId: number;
   note: string | null;
   notedAt?: string | null;
-  coachName?: string | null;
+  /** Start as a single button instead of an open text box. */
+  collapsed?: boolean;
   onSave: (logId: number, note: string) => Promise<CoachNoteResponse>;
 }) {
   const locale = useLocale();
   const saved = note?.trim() || "";
-  const [editing, setEditing] = useState(!saved);
+  const [editing, setEditing] = useState(!saved && !collapsed);
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function CoachNoteComposer({
       const result = await onSave(logId, clean);
       const stored = result.coach_note?.trim() || "";
       setDraft(stored);
-      setEditing(!stored);
+      setEditing(!stored && !collapsed);
     } catch (err) {
       if (err instanceof CoachPortalError && (err.status === 404 || err.status === 405 || err.kind === "unavailable")) {
         setError(portalTx(locale, "noteUnavailable"));
@@ -54,14 +56,25 @@ export function CoachNoteComposer({
     }
   }
 
+  if (!editing && !saved) {
+    return (
+      <button
+        type="button"
+        className="btn btn--soft coach-add"
+        onClick={() => setEditing(true)}
+      >
+        + {portalTx(locale, "addNote")}
+      </button>
+    );
+  }
+
   return (
     <div className="coach-note">
       <div className="coach-note__head">
         <h4>{portalTx(locale, "coachNote")}</h4>
         {notedAt ? (
           <span className="coach-note__meta tabular-nums">
-            {coachName ? `${coachName} · ` : ""}
-            {portalTx(locale, "notedAt")} {notedAt.slice(0, 10)}
+            {portalTx(locale, "notedAt")}: {formatStamp(notedAt, locale)}
           </span>
         ) : null}
       </div>
@@ -103,6 +116,7 @@ export function CoachNoteComposer({
               onChange={(e) => setDraft(clampCoachNote(e.target.value))}
             />
           </label>
+          <small className="coach-help">{portalTx(locale, "coachNoteHelp")}</small>
           <div className="coach-note__row">
             <button
               type="button"
@@ -112,7 +126,7 @@ export function CoachNoteComposer({
             >
               {busy ? portalTx(locale, "savingNote") : portalTx(locale, "saveNote")}
             </button>
-            {saved ? (
+            {saved || collapsed ? (
               <button
                 type="button"
                 className="btn btn--ghost"

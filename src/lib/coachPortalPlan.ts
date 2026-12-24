@@ -57,10 +57,15 @@ export function displayDayFocus(
   return day.focus;
 }
 
-export function canonicalDayFocus(day: WeekDayDraft): string {
+export function canonicalDayFocus(day: WeekDayDraft, locale: Locale = "en"): string {
   const focus = day.focus.trim();
   if (day.type === "Rest" && isRestFocus(focus)) return "Rest";
-  return focus || (day.type === "Rest" ? "Rest" : "Training");
+  if (focus) return focus;
+  if (day.type === "Rest") return "Rest";
+  if (day.type === "Active Recovery") {
+    return locale === "es" ? "Recuperación activa" : "Active recovery";
+  }
+  return locale === "es" ? "Entrenamiento" : "Training";
 }
 
 /** Uppercase + strip non-alphanumerics so pasted invite codes still redeem. */
@@ -73,16 +78,39 @@ export function inviteCodeReady(raw: string): boolean {
 }
 
 export function emptyWorkoutExercises(): WorkoutExerciseDraft[] {
-  return [{ name: "", sets: 3, reps: "8" }];
+  return [{ name: "", sets: 3, reps: "8", weight: "" }];
 }
+
+const REST_BY_DEFAULT = new Set<Weekday>(["Wednesday", "Saturday", "Sunday"]);
 
 export function emptyWeekDraft(): WeekDayDraft[] {
   return WEEKDAYS.map((day) => ({
     day,
-    type: day === "Sunday" ? "Rest" : "Training",
-    focus: day === "Sunday" ? "Rest" : "",
+    type: REST_BY_DEFAULT.has(day) ? "Rest" : "Training",
+    focus: REST_BY_DEFAULT.has(day) ? "Rest" : "",
     muscles: "",
+    exercises: [],
   }));
+}
+
+/** "62,5" and "62.5" are both valid ways to type a load. */
+export function parseTargetWeight(raw: string | null | undefined): number | null {
+  const value = Number(String(raw ?? "").trim().replace(",", "."));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(1000, Math.round(value * 100) / 100);
+}
+
+function cleanExercises(rows: WorkoutExerciseDraft[] | undefined) {
+  return (rows ?? [])
+    .map((ex) => ({
+      name: ex.name.trim(),
+      sets: Number.isFinite(ex.sets)
+        ? Math.min(20, Math.max(1, Math.round(ex.sets)))
+        : 1,
+      reps: String(ex.reps).trim() || "8",
+      weight: parseTargetWeight(ex.weight),
+    }))
+    .filter((ex) => ex.name.length > 0);
 }
 
 export function buildWorkoutPayload(input: {
@@ -93,13 +121,10 @@ export function buildWorkoutPayload(input: {
   exercises: WorkoutExerciseDraft[];
 }): AssignWorkoutPayload {
   const title = input.title.trim();
-  const main = input.exercises
-    .map((ex) => ({
-      name: ex.name.trim(),
-      sets: Number.isFinite(ex.sets) ? Math.max(1, Math.round(ex.sets)) : 1,
-      reps: String(ex.reps).trim() || "8",
-    }))
-    .filter((ex) => ex.name.length > 0);
+  const main = cleanExercises(input.exercises).map(({ weight, ...ex }) => ({
+    ...ex,
+    ...(weight == null ? {} : { target_weight_kg: weight }),
+  }));
 
   return {
     kind: "workout",
@@ -120,31 +145,67 @@ export function workoutPayloadReady(payload: AssignWorkoutPayload): boolean {
 }
 
 export function buildWeeklyPlanText(input: {
+  title?: string;
   notes: string;
   days: WeekDayDraft[];
+  locale?: Locale;
 }): string {
-  const schedule = input.days.map((day) => ({
-    day: day.day,
-    type: day.type,
-    focus: canonicalDayFocus(day),
-    muscles: day.muscles.trim(),
-  }));
+  const locale = input.locale ?? "en";
+  const schedule = input.days.map((day) => {
+    const exercises =
+      day.type === "Rest"
+        ? []
+        : cleanExercises(day.exercises).map(({ weight, ...ex }) => ({
+            ...ex,
+            ...(weight == null ? {} : { target_weight: weight, unit: "kg" }),
+          }));
+    return {
+      day: day.day,
+      type: day.type,
+      focus: canonicalDayFocus(day, locale),
+      muscles: day.type === "Rest" ? "" : day.muscles.trim(),
+      ...(exercises.length ? { exercises } : {}),
+    };
+  });
+  const title =
+    input.title?.trim().replace(/[#\n]+/g, " ") ||
+    (locale === "es" ? "Plan semanal de tu coach" : "Your coach’s weekly plan");
+  const fence = "```";
   const notes = input.notes.trim();
-  const header = notes ? `# Week\n${notes}\n` : "# Week\n";
-  return `${header}\n\`\`\`schedule\n${JSON.stringify(schedule, null, 2)}\n\`\`\`\n`;
+  return [
+    `## ${title}`,
+    ...(notes ? [notes] : []),
+    "",
+    `${fence}schedule`,
+    JSON.stringify(schedule, null, 2),
+    fence,
+    "",
+  ].join("\n");
+}
+
+function dayHasContent(day: WeekDayDraft): boolean {
+  return day.focus.trim().length > 0 || cleanExercises(day.exercises).length > 0;
+}
+
+/** Training days the coach left empty. They would reach the athlete blank. */
+export function blankTrainingDays(days: WeekDayDraft[]): Weekday[] {
+  return days
+    .filter((d) => d.type === "Training" && !dayHasContent(d))
+    .map((d) => d.day);
 }
 
 export function weeklyPlanReady(days: WeekDayDraft[]): boolean {
   const distinct = new Set(days.map((d) => d.day));
   if (distinct.size < 5) return false;
-  return days.some(
-    (d) => d.type !== "Rest" && d.focus.trim().length > 0,
-  );
+  if (blankTrainingDays(days).length > 0) return false;
+  return days.some((d) => d.type !== "Rest" && dayHasContent(d));
 }
 
 export function buildWeeklyPlanPayload(input: {
+  title?: string;
   notes: string;
   days: WeekDayDraft[];
+  locale?: Locale;
 }): AssignWeeklyPlanPayload {
   return {
     kind: "weekly_plan",
@@ -158,4 +219,12 @@ export function todayIsoDate(now = new Date()): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+/** The coach's local day and UTC offset, so the API never falls back to UTC. */
+export function clientDateQuery(now = new Date()): string {
+  return new URLSearchParams({
+    client_date: todayIsoDate(now),
+    tz_offset_minutes: String(now.getTimezoneOffset()),
+  }).toString();
 }

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useLocale } from "@/components/LocaleToggle";
 import { displayShared, injuryListLabel } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { formatDay } from "@/lib/coachPortalDates";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
-import { athleteAttention, rosterHasCheckin } from "@/lib/coachPortalReport";
+import { athleteAttention, readinessLevel, rosterHasCheckin } from "@/lib/coachPortalReport";
 import type { LinkedAthlete } from "@/lib/coachPortalTypes";
 
 function formatPct(value: number, locale: "es" | "en"): string {
@@ -25,20 +26,26 @@ function lastWorkoutLabel(
   const w = athlete.last_workout;
   const volume =
     typeof w.total_volume_kg === "number"
-      ? ` · ${Math.round(w.total_volume_kg)} kg`
+      ? ` · ${Math.round(w.total_volume_kg).toLocaleString(
+          locale === "en" ? "en-US" : "es-MX",
+        )} kg`
       : "";
-  return `${w.date} · ${w.muscle_groups || "—"}${volume}`;
+  return `${formatDay(w.date, locale)} · ${w.muscle_groups || "—"}${volume}`;
 }
 
 function readinessLabel(athlete: LinkedAthlete, locale: "es" | "en"): string {
   if (athlete.readiness === null) return displayShared(null, locale);
   if (!rosterHasCheckin(athlete.readiness)) return portalTx(locale, "noCheckins");
   const checkin = athlete.readiness.last_checkin;
-  if (checkin?.readiness) return checkin.readiness;
+  if (checkin?.readiness) {
+    return `${readinessLevel(checkin.readiness, locale)} · ${formatDay(checkin.date, locale)}`;
+  }
   const sleep = checkin?.sleep_hours;
   const bits = [
-    sleep != null ? `${sleep}h` : null,
-    checkin?.energy != null ? String(checkin.energy) : null,
+    sleep != null ? `${portalTx(locale, "sleep")} ${sleep} h` : null,
+    checkin?.energy != null
+      ? `${portalTx(locale, "energy")} ${checkin.energy}`
+      : null,
   ].filter(Boolean);
   return bits.join(" · ") || portalTx(locale, "noCheckins");
 }
@@ -73,8 +80,7 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
               <div className="coach-card__pills">
                 {attention ? (
                   <span className="coach-pill coach-pill--attention">
-                    {portalTx(locale, "needsCheckIn")}
-                    {" · "}
+                    {portalTx(locale, "needsCheckIn")}: {" "}
                     {portalTx(
                       locale,
                       attention.kind === "inactive" ? "inactive7d" : "lowAdherence",

@@ -166,7 +166,10 @@ describe("coach portal client", () => {
       },
     });
     const report = await client.report(44, 90);
-    assert.equal(calls[0]?.url, "/api/portal/api/coach-portal/athletes/44/report?days=90");
+    assert.match(
+      calls[0]?.url ?? "",
+      /^\/api\/portal\/api\/coach-portal\/athletes\/44\/report\?days=90&client_date=\d{4}-\d{2}-\d{2}&tz_offset_minutes=-?\d+$/,
+    );
     assert.equal(report.adherence, null);
   });
 

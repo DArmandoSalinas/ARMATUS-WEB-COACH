@@ -14,15 +14,16 @@ export function CoachAuthForm({
 }: {
   busy: boolean;
   error: string | null;
-  onSubmit: (mode: Mode, email: string, password: string) => Promise<void>;
+  onSubmit: (mode: Mode, email: string, password: string, name: string) => Promise<void>;
   onClearError?: () => void;
 }) {
   const locale = useLocale();
   const [mode, setMode] = useState<Mode>("signin");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<
-    "needEmail" | "needPassword" | "needPasswordRegister" | null
+    "needName" | "needEmail" | "needPassword" | "needPasswordRegister" | null
   >(null);
 
   function switchMode(next: Mode) {
@@ -34,6 +35,10 @@ export function CoachAuthForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmedEmail = email.trim();
+    if (mode === "register" && !name.trim()) {
+      setLocalError("needName");
+      return;
+    }
     if (!trimmedEmail) {
       setLocalError("needEmail");
       return;
@@ -47,7 +52,7 @@ export function CoachAuthForm({
       return;
     }
     setLocalError(null);
-    await onSubmit(mode, trimmedEmail, password);
+    await onSubmit(mode, trimmedEmail, password, name.trim());
   }
 
   const shownError = localError ? portalTx(locale, localError) : error;
@@ -80,6 +85,18 @@ export function CoachAuthForm({
       </div>
 
       <form className="coach-auth__form" onSubmit={handleSubmit} noValidate>
+        {mode === "register" ? (
+          <label className="coach-field">
+            <span>{portalTx(locale, "yourName")}</span>
+            <input
+              autoComplete="name"
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <small className="coach-help">{portalTx(locale, "yourNameHelp")}</small>
+          </label>
+        ) : null}
         <label className="coach-field">
           <span>{portalTx(locale, "email")}</span>
           <input
@@ -104,7 +121,7 @@ export function CoachAuthForm({
         {mode === "register" ? (
           <p className="field-help">{portalTx(locale, "passwordHint")}</p>
         ) : null}
-        {shownError ? <div className="alert-error">{shownError}</div> : null}
+        {shownError ? <div className="alert-error" role="alert">{shownError}</div> : null}
         <button type="submit" className="btn btn--primary" disabled={busy}>
           {busy
             ? portalTx(locale, mode === "register" ? "registering" : "signingIn")

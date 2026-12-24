@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "@/components/LocaleToggle";
 import { SiteTopbar } from "@/components/SiteTopbar";
+import { createCoachPortalClient } from "@/lib/coachPortalClient";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { portalErrorMessage } from "@/lib/coachPortalErrors";
 import {
@@ -35,6 +36,8 @@ function CoachDashboard({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [editingName, setEditingName] = useState(false);
 
   const loadRoster = useCallback(async () => {
     const profile = await client.me();
@@ -82,6 +85,23 @@ function CoachDashboard({ token }: { token: string }) {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  async function handleName(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await client.activate(name);
+      setMe(await client.me());
+      setEditingName(false);
+      setToast(portalTx(locale, "nameSaved"));
+    } catch (err) {
+      setError(portalErrorMessage(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleLink(e: React.FormEvent) {
     e.preventDefault();
     if (!inviteCodeReady(invite)) {
@@ -119,9 +139,53 @@ function CoachDashboard({ token }: { token: string }) {
       <header className="coach-hero">
         <p className="field-kicker">{portalTx(locale, "portal")}</p>
         <h1>{portalTx(locale, "portalTitle")}</h1>
-        <p>
-          {portalTx(locale, "sessionEmail")}: {me?.email ?? "—"}
-        </p>
+        {editingName ? (
+          <form className="coach-name" onSubmit={handleName}>
+            <label className="coach-field">
+              <span className="sr-only">{portalTx(locale, "yourName")}</span>
+              <input
+                autoFocus
+                autoComplete="name"
+                maxLength={100}
+                value={name}
+                placeholder={portalTx(locale, "yourName")}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="btn btn--soft" disabled={busy || !name.trim()}>
+              {portalTx(locale, "save")}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => setEditingName(false)}
+            >
+              {portalTx(locale, "cancel")}
+            </button>
+          </form>
+        ) : (
+          <p>
+            {me?.name ? (
+              <>
+                {portalTx(locale, "seenAs")} <strong>{me.name}</strong>
+                {me.name_editable ? (
+                  <button
+                    type="button"
+                    className="coach-link-btn"
+                    onClick={() => {
+                      setName(me.name ?? "");
+                      setEditingName(true);
+                    }}
+                  >
+                    {portalTx(locale, "editNote")}
+                  </button>
+                ) : null}
+                {" · "}
+              </>
+            ) : null}
+            {me?.email ?? "—"}
+          </p>
+        )}
       </header>
 
       <form className="coach-linkbar" onSubmit={handleLink}>
@@ -134,6 +198,7 @@ function CoachDashboard({ token }: { token: string }) {
             autoCorrect="off"
             spellCheck={false}
             maxLength={12}
+            aria-describedby="invite-help"
             placeholder={portalTx(locale, "invitePh")}
             value={invite}
             onChange={(e) => setInvite(normalizeInviteCode(e.target.value))}
@@ -146,12 +211,18 @@ function CoachDashboard({ token }: { token: string }) {
         >
           {busy ? portalTx(locale, "linking") : portalTx(locale, "linkAthlete")}
         </button>
+        <p id="invite-help" className="coach-help coach-linkbar__help">
+          {portalTx(locale, "inviteHelp")}
+        </p>
       </form>
 
       {error ? <div className="alert-error">{error}</div> : null}
 
-      <section>
-        <h2 className="coach-section-title">{portalTx(locale, "roster")}</h2>
+      <section className="coach-section">
+        <h2 className="coach-section-title">
+          {portalTx(locale, "roster")}
+          {athletes.length ? ` (${athletes.length})` : ""}
+        </h2>
         <AthleteRoster athletes={athletes} />
       </section>
       <CoachToast message={toast} />
@@ -171,6 +242,7 @@ export function CoachPortalApp() {
     mode: "signin" | "register",
     email: string,
     password: string,
+    name: string,
   ) {
     setBusy(true);
     setAuthError(null);
@@ -181,6 +253,12 @@ export function CoachPortalApp() {
           : await client.login(email, password);
       if (!result.access_token?.trim()) {
         throw new Error(portalTx(locale, "activateFail"));
+      }
+      if (mode === "register") {
+        // The account exists either way; the name can be set later from the roster.
+        await createCoachPortalClient({ getToken: () => result.access_token })
+          .activate(name)
+          .catch(() => undefined);
       }
       writeCoachToken(result.access_token);
     } catch (err) {

@@ -1,5 +1,8 @@
+import { portalTx } from "./coachPortalCopy";
+import type { Locale } from "./i18n";
 import type {
   AthleteReport,
+  UpcomingSession,
   CoachNoteResponse,
   LinkedAthlete,
   PrescribedVsActual,
@@ -58,11 +61,19 @@ function asIntList(value: unknown): number[] | null {
   return nums.length ? nums : null;
 }
 
-const EXERCISE_STATUSES: PvaExerciseStatus[] = ["hit", "exceeded", "under", "skipped"];
+const EXERCISE_STATUSES: PvaExerciseStatus[] = [
+  "hit",
+  "exceeded",
+  "under",
+  "skipped",
+  "pending",
+  "unplanned",
+];
 const SESSION_STATUSES: PvaSessionStatus[] = [
   "completed",
   "partial",
   "missed",
+  "pending",
   "unplanned",
 ];
 
@@ -99,7 +110,7 @@ export function normalizePvaSession(raw: unknown): PvaSession | null {
     asText(row.title) ||
     asText(row.session_title) ||
     asText(row.muscle_groups) ||
-    "Session";
+    "";
   const exercises = Array.isArray(row.exercises)
     ? row.exercises.map(normalizePvaExercise).filter((item): item is PvaExercise => item !== null)
     : [];
@@ -133,13 +144,15 @@ export function normalizePrescribedVsActual(
   const sessions = Array.isArray(row.sessions)
     ? row.sessions.map(normalizePvaSession).filter((item): item is PvaSession => item !== null)
     : [];
-  const prescribed = asInt(row.prescribed_sessions) ?? sessions.filter((s) => s.status !== "unplanned").length;
+  const prescribed = asInt(row.prescribed_sessions) ?? sessions.filter((s) => s.status !== "unplanned" && s.status !== "pending").length;
   const completed =
     asInt(row.completed_sessions) ?? sessions.filter((s) => s.status === "completed").length;
   const missed =
     asInt(row.missed_sessions) ?? sessions.filter((s) => s.status === "missed").length;
   const partial =
     asInt(row.partial_sessions) ?? sessions.filter((s) => s.status === "partial").length;
+  const pending =
+    asInt(row.pending_sessions) ?? sessions.filter((s) => s.status === "pending").length;
   const hasSignal =
     sessions.length > 0 ||
     prescribed > 0 ||
@@ -154,6 +167,7 @@ export function normalizePrescribedVsActual(
     completed_sessions: completed,
     partial_sessions: partial,
     missed_sessions: missed,
+    pending_sessions: pending,
     sessions,
   };
 }
@@ -310,18 +324,115 @@ export function athleteAttention(athlete: LinkedAthlete): AttentionFlag | null {
 
 export function exerciseStatusCopyKey(
   status: string,
-): "statusHit" | "statusExceeded" | "statusUnder" | "statusSkipped" {
+):
+  | "statusHit"
+  | "statusExceeded"
+  | "statusUnder"
+  | "statusSkipped"
+  | "statusPending"
+  | "statusUnplanned" {
   if (status === "hit") return "statusHit";
   if (status === "exceeded") return "statusExceeded";
   if (status === "under") return "statusUnder";
+  if (status === "pending") return "statusPending";
+  if (status === "unplanned") return "statusUnplanned";
   return "statusSkipped";
 }
 
 export function sessionStatusCopyKey(
   status: string,
-): "sessionCompleted" | "sessionPartial" | "sessionMissed" | "sessionUnplanned" {
+):
+  | "sessionCompleted"
+  | "sessionPartial"
+  | "sessionMissed"
+  | "sessionPending"
+  | "sessionUnplanned" {
   if (status === "partial") return "sessionPartial";
   if (status === "missed") return "sessionMissed";
+  if (status === "pending") return "sessionPending";
   if (status === "unplanned") return "sessionUnplanned";
   return "sessionCompleted";
+}
+
+/** Where a session came from. Unplanned work already says so in its status. */
+export function sessionSourceCopyKey(
+  source: string | null | undefined,
+): "sourceCoach" | "sourcePlan" | null {
+  if (source === "coach") return "sourceCoach";
+  if (source === "plan") return "sourcePlan";
+  return null;
+}
+
+const FALLBACK_TITLES: Record<string, "titleCoach" | "titlePlan" | "titleUnplanned"> = {
+  "": "titlePlan",
+  session: "titlePlan",
+  training: "titlePlan",
+  "planned session": "titlePlan",
+  "coach session": "titleCoach",
+  unplanned: "titleUnplanned",
+  "unplanned session": "titleUnplanned",
+};
+
+/** Server placeholders are English; anything the coach or athlete typed stays as is. */
+export function sessionTitleCopyKey(
+  title: string | null | undefined,
+): "titleCoach" | "titlePlan" | "titleUnplanned" | null {
+  return FALLBACK_TITLES[String(title || "").trim().toLowerCase()] ?? null;
+}
+
+export function normalizeUpcoming(raw: unknown): UpcomingSession[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): UpcomingSession | null => {
+      const row = asRecord(item);
+      const date = asText(row?.date);
+      if (!row || !date) return null;
+      return {
+        assignment_id: asInt(row.assignment_id) ?? 0,
+        date,
+        title: asText(row.title) ?? "",
+        focus: asText(row.focus) ?? "",
+        notes: asText(row.notes) ?? "",
+        exercise_count: asInt(row.exercise_count) ?? 0,
+      };
+    })
+    .filter((item): item is UpcomingSession => item !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const LEVELS: Record<string, "levelLow" | "levelModerate" | "levelHigh" | "levelReady" | "levelOk" | "levelTired"> = {
+  low: "levelLow",
+  bajo: "levelLow",
+  moderate: "levelModerate",
+  medium: "levelModerate",
+  moderado: "levelModerate",
+  high: "levelHigh",
+  alto: "levelHigh",
+  ready: "levelReady",
+  good: "levelReady",
+  green: "levelReady",
+  ok: "levelOk",
+  okay: "levelOk",
+  normal: "levelOk",
+  yellow: "levelOk",
+  tired: "levelTired",
+  fatigued: "levelTired",
+  poor: "levelTired",
+  red: "levelTired",
+};
+
+export function levelCopyKey(raw: string | null | undefined) {
+  return LEVELS[String(raw || "").trim().toLowerCase()] ?? null;
+}
+
+const READINESS: Record<string, "readinessLow" | "readinessMedium" | "readinessHigh"> = {
+  low: "readinessLow",
+  medium: "readinessMedium",
+  high: "readinessHigh",
+};
+
+export function readinessLevel(raw: string | null | undefined, locale: Locale): string {
+  const text = String(raw || "").trim();
+  const key = READINESS[text.toLowerCase()] ?? levelCopyKey(text);
+  return key ? portalTx(locale, key) : text || "—";
 }

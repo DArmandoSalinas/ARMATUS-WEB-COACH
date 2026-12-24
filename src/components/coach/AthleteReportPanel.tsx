@@ -8,16 +8,22 @@ import {
   privateLabel,
 } from "@/lib/coachPortalConsent";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { formatDay, formatRange, formatStamp } from "@/lib/coachPortalDates";
 import { formatPlanSummary } from "@/lib/coachPortalPhase";
 import {
   displayPvaAdherence,
   exerciseStatusCopyKey,
   formatActualLoad,
   formatLoad,
+  levelCopyKey,
+  readinessLevel,
   normalizePrescribedVsActual,
+  normalizeUpcoming,
   reportHasCheckins,
   sessionLogId,
+  sessionSourceCopyKey,
   sessionStatusCopyKey,
+  sessionTitleCopyKey,
 } from "@/lib/coachPortalReport";
 import type {
   AthleteReport,
@@ -33,6 +39,19 @@ function trendLabel(trend: string, locale: "es" | "en"): string {
   if (trend === "up") return portalTx(locale, "trendUp");
   if (trend === "down") return portalTx(locale, "trendDown");
   return portalTx(locale, "trendFlat");
+}
+
+/** Sessions shown before "show all". */
+const SESSION_PREVIEW = 5;
+
+function levelLabel(raw: string | null | undefined, locale: "es" | "en"): string {
+  const key = levelCopyKey(raw);
+  return key ? portalTx(locale, key) : raw?.trim() || "—";
+}
+
+function sessionTitle(title: string, locale: "es" | "en"): string {
+  const key = sessionTitleCopyKey(title);
+  return key ? portalTx(locale, key) : title;
 }
 
 function statusClass(status: string): string {
@@ -68,12 +87,15 @@ function PvaSessionCard({
   session,
   locale,
   onSaveNote,
+  defaultOpen,
 }: {
+  defaultOpen: boolean;
   session: PvaSession;
   locale: "es" | "en";
   onSaveNote?: (logId: number, note: string) => Promise<CoachNoteResponse>;
 }) {
-  const [open, setOpen] = useState(session.status === "partial" || session.status === "missed");
+  const [open, setOpen] = useState(defaultOpen);
+  const sourceKey = sessionSourceCopyKey(session.source);
   return (
     <article className="coach-pva-session">
       <button
@@ -83,19 +105,23 @@ function PvaSessionCard({
         onClick={() => setOpen((prev) => !prev)}
       >
         <span>
-          <strong>{session.title}</strong>
+          <strong>{sessionTitle(session.title, locale)}</strong>
           <span className="coach-stat__meta tabular-nums">
-            {session.date}
-            {session.source ? ` · ${session.source}` : ""}
+            {formatDay(session.date, locale)}
+            {sourceKey ? ` · ${portalTx(locale, sourceKey)}` : ""}
           </span>
         </span>
         <span className="coach-pva-session__aside">
           <span className={statusClass(session.status)}>
             {portalTx(locale, sessionStatusCopyKey(session.status))}
           </span>
-          <span className="coach-pva-session__hint">
+          <span className="sr-only">
             {portalTx(locale, open ? "collapseSession" : "expandSession")}
           </span>
+          <span
+            aria-hidden="true"
+            className={`coach-pva-session__chevron${open ? " is-open" : ""}`}
+          />
         </span>
       </button>
 
@@ -113,19 +139,21 @@ function PvaSessionCard({
                   </tr>
                 </thead>
                 <tbody>
-                  {session.exercises.map((exercise) => (
-                    <tr key={`${session.date}-${exercise.name}`}>
+                  {session.exercises.map((exercise, index) => (
+                    <tr key={`${index}-${exercise.name}`}>
                       <td data-label={portalTx(locale, "exercise")}>{exercise.name}</td>
                       <td className="tabular-nums" data-label={portalTx(locale, "target")}>
-                        {formatLoad(
-                          exercise.prescribed_sets,
-                          exercise.prescribed_reps,
-                          exercise.prescribed_weight,
-                          exercise.prescribed_unit,
-                        )}
+                        {exercise.prescribed_sets == null && !exercise.prescribed_reps
+                          ? "—"
+                          : formatLoad(
+                              exercise.prescribed_sets,
+                              exercise.prescribed_reps,
+                              exercise.prescribed_weight,
+                              exercise.prescribed_unit,
+                            )}
                       </td>
                       <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
-                        {formatActualLoad(exercise)}
+                        {exercise.actual_sets ? formatActualLoad(exercise) : "—"}
                       </td>
                       <td data-label={portalTx(locale, "detail")}>
                         <span className={statusClass(exercise.status)}>
@@ -138,7 +166,7 @@ function PvaSessionCard({
               </table>
             </div>
           ) : (
-            <p className="coach-empty">{portalTx(locale, "pvaEmpty")}</p>
+            <p className="coach-empty">—</p>
           )}
 
           {session.assignment_note ? (
@@ -154,7 +182,6 @@ function PvaSessionCard({
               logId={session.log_id}
               note={session.coach_note}
               notedAt={session.coach_noted_at}
-              coachName={session.coach_name}
               onSave={onSaveNote}
             />
           ) : session.coach_note ? (
@@ -181,9 +208,31 @@ export function AthleteReportPanel({
 }) {
   const locale = useLocale();
   const pva = useMemo(
-    () => normalizePrescribedVsActual(report?.prescribed_vs_actual),
+    () => {
+      const data = normalizePrescribedVsActual(report?.prescribed_vs_actual);
+      // The API lists the window oldest first; a coach wants the latest on top.
+      return (
+        data && {
+          ...data,
+          sessions: [...data.sessions].sort((a, b) => b.date.localeCompare(a.date)),
+        }
+      );
+    },
     [report?.prescribed_vs_actual],
   );
+
+  const upcoming = useMemo(
+    () => normalizeUpcoming(report?.upcoming_sessions),
+    [report?.upcoming_sessions],
+  );
+  const [showAll, setShowAll] = useState(false);
+  const pvaLogIds = useMemo(
+    () => new Set((pva?.sessions ?? []).map((row) => row.log_id).filter(Boolean)),
+    [pva],
+  );
+  const visible = showAll ? pva?.sessions : pva?.sessions.slice(0, SESSION_PREVIEW);
+  // One session opens on arrival: the newest one the athlete actually logged.
+  const openIndex = pva?.sessions.findIndex((row) => row.log_id) ?? -1;
 
   return (
     <section className="coach-report">
@@ -210,12 +259,12 @@ export function AthleteReportPanel({
       {!loading && report ? (
         <>
           <p className="coach-report__period tabular-nums">
-            {report.period_start} → {report.period_end}
+            {formatRange(report.period_start, report.period_end, locale)}
           </p>
 
           <div className="coach-report__grid">
             <article className="coach-stat">
-              <h3>{portalTx(locale, "adherence7").replace("7d", `${days}d`)}</h3>
+              <h3>{portalTx(locale, "adherence")}</h3>
               {report.adherence ? (
                 <>
                   <p className="coach-stat__value tabular-nums">
@@ -263,12 +312,13 @@ export function AthleteReportPanel({
                 reportHasCheckins(report.readiness) ? (
                   <>
                     <p className="coach-stat__value tabular-nums">
-                      {report.readiness.avg_energy ?? "—"} {portalTx(locale, "energy")}
+                      {report.readiness.avg_energy ?? "—"}
+                      <small> {portalTx(locale, "avgEnergy")}</small>
                     </p>
                     <p className="coach-stat__meta tabular-nums">
-                      {portalTx(locale, "sleep")}: {report.readiness.avg_sleep_hours ?? "—"}h
+                      {portalTx(locale, "sleep")}: {report.readiness.avg_sleep_hours == null ? "—" : `${report.readiness.avg_sleep_hours} h`}
                       {" · "}
-                      {portalTx(locale, "stress")}: {report.readiness.stress_level ?? "—"}
+                      {portalTx(locale, "stress")}: {levelLabel(report.readiness.stress_level, locale)}
                       {" · "}
                       {portalTx(locale, "checkins")}: {report.readiness.checkin_count}
                     </p>
@@ -296,21 +346,51 @@ export function AthleteReportPanel({
                       noPlan: portalTx(locale, "noPlan"),
                     })}
                   </p>
-                  <p className="coach-stat__meta">
-                    {report.plan.has_plan
-                      ? report.plan.key_lifts.length
+                  {report.plan.has_plan ? (
+                    <p className="coach-stat__meta">
+                      {report.plan.key_lifts.length
                         ? report.plan.key_lifts.join(", ")
-                        : report.plan.generated_at
-                          ? report.plan.generated_at.slice(0, 10)
-                          : portalTx(locale, "activePlan")
-                      : portalTx(locale, "noPlan")}
-                  </p>
+                        : formatStamp(report.plan.generated_at, locale)}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <p className="coach-private">{privateLabel(locale)}</p>
               )}
             </article>
           </div>
+
+          {upcoming.length ? (
+            <article className="coach-block coach-upcoming">
+              <h3>{portalTx(locale, "upcoming")}</h3>
+              <ul className="coach-list">
+                {upcoming.map((row) => (
+                  <li key={`${row.assignment_id}-${row.date}`}>
+                    <div>
+                      <strong>{sessionTitle(row.title, locale)}</strong>
+                      <p className="coach-stat__meta">
+                        {[
+                          row.focus,
+                          row.exercise_count
+                            ? `${row.exercise_count} ${portalTx(
+                                locale,
+                                row.exercise_count === 1 ? "exerciseOne" : "exerciseMany",
+                              )}`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      {row.notes ? <p className="coach-note__body">{row.notes}</p> : null}
+                    </div>
+                    <span className="coach-pill coach-pill--muted">
+                      {formatDay(row.date, locale)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ) : null}
 
           {pva ? (
             <article className="coach-block coach-pva">
@@ -339,6 +419,12 @@ export function AthleteReportPanel({
                       <dt>{portalTx(locale, "missed")}</dt>
                       <dd className="tabular-nums">{pva.missed_sessions}</dd>
                     </div>
+                    {pva.pending_sessions ? (
+                      <div>
+                        <dt>{portalTx(locale, "pending")}</dt>
+                        <dd className="tabular-nums">{pva.pending_sessions}</dd>
+                      </div>
+                    ) : null}
                   </dl>
                 </div>
               </div>
@@ -347,14 +433,26 @@ export function AthleteReportPanel({
                 <p className="coach-empty">{portalTx(locale, "pvaEmpty")}</p>
               ) : (
                 <div className="coach-pva__sessions">
-                  {pva.sessions.map((session) => (
+                  {(visible ?? []).map((session, index) => (
                     <PvaSessionCard
-                      key={`${session.date}-${session.title}-${session.log_id ?? "na"}`}
+                      key={`${session.date}-${session.title}-${session.log_id ?? `na${index}`}`}
+                      defaultOpen={index === openIndex}
                       session={session}
                       locale={locale}
                       onSaveNote={onSaveNote}
                     />
                   ))}
+                  {pva.sessions.length > SESSION_PREVIEW ? (
+                    <button
+                      type="button"
+                      className="btn btn--soft coach-add"
+                      onClick={() => setShowAll((prev) => !prev)}
+                    >
+                      {showAll
+                        ? portalTx(locale, "showFewerSessions")
+                        : `${portalTx(locale, "showAllSessions")} (${pva.sessions.length})`}
+                    </button>
+                  ) : null}
                 </div>
               )}
             </article>
@@ -373,7 +471,7 @@ export function AthleteReportPanel({
                     <li key={`${pr.exercise}-${pr.date}-${pr.value}`}>
                       <strong>{pr.exercise}</strong>
                       <span className="tabular-nums">
-                        {pr.value} {pr.unit} · {pr.date}
+                        {pr.value} {pr.unit} · {formatDay(pr.date, locale)}
                       </span>
                     </li>
                   ))}
@@ -399,20 +497,26 @@ export function AthleteReportPanel({
                       session.coach_noted_at ??
                       pva?.sessions.find((row) => row.log_id === logId)?.coach_noted_at ??
                       null;
+                    // Notes already live in the comparison above; do not repeat the editor.
+                    const noteAbove = logId != null && pvaLogIds.has(logId);
                     return (
                       <li key={`${session.date}-${session.muscle_groups}-${logId ?? "na"}`}>
                         <div className="coach-session">
-                          <strong>{session.muscle_groups || session.session_kind}</strong>
+                          <strong>{session.muscle_groups || portalTx(locale, "titleUnplanned")}</strong>
                           <span className="tabular-nums">
-                            {session.date} · {session.duration} min · {Math.round(session.total_volume_kg)} kg
+                            {formatDay(session.date, locale)} · {session.duration} min ·{" "}
+                            {Math.round(session.total_volume_kg).toLocaleString(
+                              locale === "en" ? "en-US" : "es-MX",
+                            )}{" "}
+                            kg
                           </span>
-                          {logId && onSaveNote ? (
+                          {noteAbove ? null : logId && onSaveNote ? (
                             <CoachNoteComposer
                               key={`${logId}-${note ?? ""}-${notedAt ?? ""}`}
                               logId={logId}
                               note={note}
                               notedAt={notedAt}
-                              coachName={session.coach_name}
+                              collapsed
                               onSave={onSaveNote}
                             />
                           ) : note ? (
@@ -433,14 +537,14 @@ export function AthleteReportPanel({
               <ul className="coach-trend">
                 {report.readiness.trend.map((point) => (
                   <li key={point.date}>
-                    <span className="tabular-nums">{point.date}</span>
+                    <span className="tabular-nums">{formatDay(point.date, locale)}</span>
                     <span className="tabular-nums">
                       {portalTx(locale, "energy")} {point.energy ?? "—"}
                     </span>
                     <span className="tabular-nums">
-                      {portalTx(locale, "sleep")} {point.sleep_hours ?? "—"}h
+                      {portalTx(locale, "sleep")} {point.sleep_hours == null ? "—" : `${point.sleep_hours} h`}
                     </span>
-                    <span>{point.readiness || "—"}</span>
+                    <span>{readinessLevel(point.readiness, locale)}</span>
                   </li>
                 ))}
               </ul>

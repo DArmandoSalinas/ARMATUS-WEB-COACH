@@ -42,6 +42,8 @@ export type LinkedAthlete = {
 export type CoachMe = {
   user_id: number;
   email: string;
+  name?: string | null;
+  name_editable?: boolean;
   account_kind: string;
 };
 
@@ -134,8 +136,19 @@ export type ReportSession = {
   coach_name?: string | null;
 };
 
-export type PvaExerciseStatus = "hit" | "exceeded" | "under" | "skipped";
-export type PvaSessionStatus = "completed" | "partial" | "missed" | "unplanned";
+export type PvaExerciseStatus =
+  | "hit"
+  | "exceeded"
+  | "under"
+  | "skipped"
+  | "pending"
+  | "unplanned";
+export type PvaSessionStatus =
+  | "completed"
+  | "partial"
+  | "missed"
+  | "pending"
+  | "unplanned";
 
 export type PvaExercise = {
   name: string;
@@ -169,7 +182,17 @@ export type PrescribedVsActual = {
   completed_sessions: number;
   partial_sessions: number;
   missed_sessions: number;
+  pending_sessions?: number;
   sessions: PvaSession[];
+};
+
+export type UpcomingSession = {
+  assignment_id: number;
+  date: string;
+  title: string;
+  focus?: string;
+  notes?: string;
+  exercise_count?: number;
 };
 
 export type CoachNoteResponse = {
@@ -194,6 +217,7 @@ export type AthleteReport = {
   injuries: ReportInjuries | null;
   recent_sessions: ReportSession[] | null;
   prescribed_vs_actual?: PrescribedVsActual | Record<string, unknown> | null;
+  upcoming_sessions?: UpcomingSession[] | null;
   consent: CoachConsent;
 };
 
@@ -201,6 +225,8 @@ export type WorkoutExerciseDraft = {
   name: string;
   sets: number;
   reps: string;
+  /** Optional target load in kg, as typed. */
+  weight?: string;
 };
 
 export type AssignWorkoutPayload = {
@@ -211,7 +237,12 @@ export type AssignWorkoutPayload = {
   scheduled_date: string;
   workout: {
     title: string;
-    main: Array<{ name: string; sets: number; reps: string }>;
+    main: Array<{
+      name: string;
+      sets: number;
+      reps: string;
+      target_weight_kg?: number;
+    }>;
   };
 };
 
@@ -251,4 +282,5 @@ export type WeekDayDraft = {
   type: "Training" | "Rest" | "Active Recovery";
   focus: string;
   muscles: string;
+  exercises?: WorkoutExerciseDraft[];
 };
