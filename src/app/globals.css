@@ -3583,7 +3583,7 @@ html[data-theme="clara"] {
   font-style: normal;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--primary);
+  color: var(--text-secondary);
 }
 @media (max-width: 640px) {
   .coach-focus__item {
