@@ -67,14 +67,14 @@ function changeLabel(change: number, locale: "es" | "en"): string {
   return `${sign}${formatNumber(Math.abs(change), locale)}%`;
 }
 
-export function LiftTrends({ lifts }: { lifts: LiftTrend[] | null | undefined }) {
+export function LiftTrends({ lifts, days }: { lifts: LiftTrend[] | null | undefined; days: number }) {
   const locale = useLocale();
   const unit = useUnit();
   if (!lifts) return null;
   return (
     <article className="coach-block">
       <h3>{portalTx(locale, "liftsTitle")}</h3>
-      <p className="coach-help">{portalTx(locale, "liftsHelp")}</p>
+      <p className="coach-help">{portalTx(locale, "liftsHelp").replace("{n}", String(Math.max(days, 30)))}</p>
       {lifts.length === 0 ? (
         <p className="coach-empty">{portalTx(locale, "liftsEmpty")}</p>
       ) : (

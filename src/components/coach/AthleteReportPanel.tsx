@@ -338,7 +338,7 @@ export function SummaryView({
         </article>
       </div>
 
-      <LiftTrends lifts={report.lifts} />
+      <LiftTrends lifts={report.lifts} days={days} />
       <WeeklyRhythm weeks={report.weekly} goal={report.adherence?.planned_sessions_per_week || null} />
 
       <details className="coach-block coach-more">
