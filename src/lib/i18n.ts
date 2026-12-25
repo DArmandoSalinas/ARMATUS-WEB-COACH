@@ -5,7 +5,10 @@ export const LOCALE_EVENT = "armatus-locale";
 
 export function readLocale(): Locale {
   try {
-    return window.localStorage.getItem(LOCALE_KEY) === "en" ? "en" : "es";
+    const saved = window.localStorage.getItem(LOCALE_KEY);
+    if (saved === "en" || saved === "es") return saved;
+    // First visit: the browser's language, same as armatus.app.
+    return /^es/i.test(window.navigator?.language || "es") ? "es" : "en";
   } catch {
     return "es";
   }
@@ -39,7 +42,7 @@ export function subscribeLocale(onChange: () => void) {
   };
 }
 
-export const LOCALE_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem("${LOCALE_KEY}");if(t==="en"){document.documentElement.setAttribute("lang","en");}}catch(e){}})();`;
+export const LOCALE_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem("${LOCALE_KEY}");if(t==="en"||(t!=="es"&&!/^es/i.test(navigator.language||"es"))){document.documentElement.setAttribute("lang","en");}}catch(e){}})();`;
 
 const es = {
   dark: "Oscuro",
