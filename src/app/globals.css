@@ -3084,6 +3084,7 @@ html[data-theme="clara"] .coach-field select {
 
   .coach-pva-table td:nth-child(2) {
     grid-row: 2;
+    justify-self: start;
   }
 
   .coach-pva-table td:nth-child(3) {
