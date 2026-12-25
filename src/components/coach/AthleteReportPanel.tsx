@@ -101,6 +101,9 @@ function PvaSessionCard({
   const [open, setOpen] = useState(defaultOpen);
   const unit = useUnit();
   const sourceKey = sessionSourceCopyKey(session.source);
+  // A plan day can name lifts without sets or reps, and a free workout has no target:
+  // then the only thing to show is what was done.
+  const targeted = session.exercises.some((x) => x.prescribed_sets != null || x.prescribed_reps);
   return (
     <article className="coach-pva-session">
       <button
@@ -141,42 +144,44 @@ function PvaSessionCard({
                 <thead>
                   <tr>
                     <th>{portalTx(locale, "exercise")}</th>
-                    <th>{portalTx(locale, "target")}</th>
+                    {targeted ? <th>{portalTx(locale, "target")}</th> : null}
                     <th>{portalTx(locale, "logged")}</th>
-                    <th>{portalTx(locale, "detail")}</th>
+                    {targeted ? <th>{portalTx(locale, "detail")}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {session.exercises.map((exercise, index) => (
                     <tr key={`${index}-${exercise.name}`}>
                       <td data-label={portalTx(locale, "exercise")}>{exercise.name}</td>
-                      <td className="tabular-nums" data-label={portalTx(locale, "target")}>
-                        {exercise.prescribed_sets == null && !exercise.prescribed_reps
-                          ? "—"
-                          : formatLoad(
-                              exercise.prescribed_sets,
-                              exercise.prescribed_reps,
-                              exercise.prescribed_weight,
-                              unit,
-                              locale,
-                            )}
-                      </td>
+                      {targeted ? (
+                        <td className="tabular-nums" data-label={portalTx(locale, "target")}>
+                          {exercise.prescribed_sets == null && !exercise.prescribed_reps
+                            ? "—"
+                            : formatLoad(
+                                exercise.prescribed_sets,
+                                exercise.prescribed_reps,
+                                exercise.prescribed_weight,
+                                unit,
+                                locale,
+                              )}
+                        </td>
+                      ) : null}
                       <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
                         {exercise.actual_sets ? formatActualLoad(exercise, unit, locale) : "—"}
                       </td>
-                      <td data-label={portalTx(locale, "detail")}>
-                        <span className={statusClass(exercise.status)}>
-                          {portalTx(locale, exerciseStatusCopyKey(exercise.status))}
-                        </span>
-                      </td>
+                      {targeted ? (
+                        <td data-label={portalTx(locale, "detail")}>
+                          <span className={statusClass(exercise.status)}>
+                            {portalTx(locale, exerciseStatusCopyKey(exercise.status))}
+                          </span>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <p className="coach-empty">—</p>
-          )}
+          ) : null}
 
           {session.assignment_note ? (
             <div className="coach-note coach-note--assignment">
@@ -210,9 +215,14 @@ function planLine(pva: PrescribedVsActual, locale: Locale): string {
     [pva.pending_sessions, "countPending"],
   ];
   return [
-    portalTx(locale, "countDone")
-      .replace("{n}", String(pva.completed_sessions))
-      .replace("{m}", String(pva.prescribed_sessions)),
+    // Nothing due yet: "0 of 0" would read like a failure.
+    ...(pva.prescribed_sessions > 0
+      ? [
+          portalTx(locale, "countDone")
+            .replace("{n}", String(pva.completed_sessions))
+            .replace("{m}", String(pva.prescribed_sessions)),
+        ]
+      : []),
     ...bits.filter(([n]) => n).map(([n, key]) => portalTx(locale, key).replace("{n}", String(n))),
   ].join(" · ");
 }

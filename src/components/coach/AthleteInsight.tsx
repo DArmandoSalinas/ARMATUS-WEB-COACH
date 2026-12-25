@@ -105,6 +105,7 @@ export function LiftTrends({ lifts, days }: { lifts: LiftTrend[] | null | undefi
                       <dt>{portalTx(locale, "liftNext")}</dt>
                       <dd className="tabular-nums">
                         {formatNumber(nextToUnit(lift.next.weight_kg, lift.last.weight_kg, unit), locale)} {unit} × {lift.next.reps}
+                        {lift.next.change === "reps" ? ` ${portalTx(locale, "liftEverySet")}` : ""}
                       </dd>
                     </div>
                   ) : null}
