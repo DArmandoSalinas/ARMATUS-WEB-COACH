@@ -283,6 +283,12 @@ export function CoachPortalApp() {
           <CoachDashboard key={token} token={token} />
         )}
       </div>
+
+      <footer className="coach-legal">
+        <a href="https://www.armatus.app/legal/privacy">{portalTx(locale, "legalPrivacy")}</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://www.armatus.app/legal/terms">{portalTx(locale, "legalTerms")}</a>
+      </footer>
     </main>
   );
 }

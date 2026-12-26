@@ -3704,3 +3704,26 @@ a.coach-card:hover, a.coach-card:focus-visible { border-color: var(--primary); }
   .coach-tabs button { font-size: 0.9rem; }
   .coach-share-btn { width: 100%; }
 }
+
+/* Quiet legal links at the bottom of the coach portal (login and roster). */
+.coach-legal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 8px 16px 24px;
+  font-size: 0.8rem;
+  color: var(--text-tertiary);
+}
+.coach-legal a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  opacity: 0.8;
+  transition: color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+}
+.coach-legal a:hover,
+.coach-legal a:focus-visible {
+  color: var(--primary);
+  opacity: 1;
+}
