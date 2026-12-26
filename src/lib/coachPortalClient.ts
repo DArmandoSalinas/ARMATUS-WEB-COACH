@@ -53,9 +53,9 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
 
   async function request<T>(
     path: string,
-    init: RequestInit & { auth?: boolean } = {},
+    init: RequestInit & { auth?: boolean; allowEmpty?: boolean } = {},
   ): Promise<T> {
-    const { auth = true, headers, ...rest } = init;
+    const { auth = true, headers, allowEmpty = false, ...rest } = init;
     const token = auth ? options.getToken?.() ?? null : null;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -81,6 +81,7 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         );
       }
       if (data == null) {
+        if (allowEmpty) return undefined as T;
         throw new CoachPortalError(res.status, "unavailable", "empty");
       }
       return data as T;
@@ -158,6 +159,10 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         `/api/coach-portal/athletes/${athleteId}/share?days=${days}&${clientDateQuery()}`,
         { method: "POST" },
       );
+    },
+    /** Permanently deletes the signed-in coach account (backend answers 204). */
+    async deleteAccount() {
+      await request<void>("/auth/account", { method: "DELETE", allowEmpty: true });
     },
     unlink(athleteId: number) {
       return request<UnlinkResponse>(

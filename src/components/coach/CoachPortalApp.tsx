@@ -17,6 +17,7 @@ import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
 import { AddAthlete } from "./AddAthlete";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
+import { DeleteAccount } from "./DeleteAccount";
 import { CoachToast } from "./CoachToast";
 import { UnitToggle } from "./UnitToggle";
 import {
@@ -196,6 +197,7 @@ function CoachDashboard({ token }: { token: string }) {
           + {portalTx(locale, "addAthlete")}
         </button>
       )}
+      <DeleteAccount />
       <CoachToast message={toast} />
     </>
   );
@@ -285,9 +287,13 @@ export function CoachPortalApp() {
       </div>
 
       <footer className="coach-legal">
-        <a href="https://www.armatus.app/legal/privacy">{portalTx(locale, "legalPrivacy")}</a>
+        <a href={`https://www.armatus.app/legal/privacy?lang=${locale === "en" ? "en" : "es"}`}>
+          {portalTx(locale, "legalPrivacy")}
+        </a>
         <span aria-hidden="true">·</span>
-        <a href="https://www.armatus.app/legal/terms">{portalTx(locale, "legalTerms")}</a>
+        <a href={`https://www.armatus.app/legal/terms?lang=${locale === "en" ? "en" : "es"}`}>
+          {portalTx(locale, "legalTerms")}
+        </a>
       </footer>
     </main>
   );

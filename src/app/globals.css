@@ -3727,3 +3727,44 @@ a.coach-card:hover, a.coach-card:focus-visible { border-color: var(--primary); }
   color: var(--primary);
   opacity: 1;
 }
+
+/* Acceptance notice under the coach signup button. */
+.coach-legal-accept {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.coach-legal-accept a {
+  color: var(--text-primary, inherit);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.coach-legal-accept a:hover,
+.coach-legal-accept a:focus-visible {
+  color: var(--primary);
+}
+
+/* Discreet self-serve account deletion at the bottom of the coach roster. */
+.coach-delete {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  font-size: 0.85rem;
+}
+.coach-delete__idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.coach-delete__idle .coach-help { margin: 0; }
+.coach-delete__trigger { color: var(--text-secondary); }
+.coach-delete__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}

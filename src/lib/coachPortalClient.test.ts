@@ -217,6 +217,8 @@ describe("invite + proxy helpers", () => {
     assert.equal(portalPathAllowed("POST", "api/coach-portal/athletes/44/logs/91/note"), true);
     assert.equal(portalPathAllowed("DELETE", "api/coach-portal/athletes/44"), true);
     assert.equal(portalPathAllowed("GET", "auth/export"), false);
+    assert.equal(portalPathAllowed("DELETE", "auth/account"), true);
+    assert.equal(portalPathAllowed("GET", "auth/account"), false);
     assert.equal(portalPathAllowed("POST", "plan/generate"), false);
   });
 

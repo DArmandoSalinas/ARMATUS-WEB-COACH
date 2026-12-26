@@ -1,6 +1,7 @@
 const ALLOWED: Array<{ method: string; pattern: RegExp }> = [
   { method: "POST", pattern: /^auth\/login$/ },
   { method: "POST", pattern: /^auth\/register$/ },
+  { method: "DELETE", pattern: /^auth\/account$/ },
   { method: "POST", pattern: /^api\/coach-portal\/activate$/ },
   { method: "GET", pattern: /^api\/coach-portal\/me$/ },
   { method: "POST", pattern: /^api\/coach-portal\/link$/ },

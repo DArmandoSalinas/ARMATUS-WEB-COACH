@@ -127,6 +127,27 @@ export function CoachAuthForm({
             ? portalTx(locale, mode === "register" ? "registering" : "signingIn")
             : portalTx(locale, mode === "register" ? "register" : "signIn")}
         </button>
+        {mode === "register" ? (
+          <p className="coach-legal-accept">
+            {portalTx(locale, "legalAcceptBefore")}{" "}
+            <a
+              href={`https://www.armatus.app/legal/terms?lang=${locale === "en" ? "en" : "es"}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {portalTx(locale, "legalAcceptTerms")}
+            </a>{" "}
+            {portalTx(locale, "legalAcceptAnd")}{" "}
+            <a
+              href={`https://www.armatus.app/legal/privacy?lang=${locale === "en" ? "en" : "es"}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {portalTx(locale, "legalAcceptPrivacy")}
+            </a>
+            .
+          </p>
+        ) : null}
       </form>
     </section>
   );
