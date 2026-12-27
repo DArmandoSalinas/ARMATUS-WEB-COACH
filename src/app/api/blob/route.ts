@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readBlobStream } from "@/lib/remoteRoutine";
+import { retiredGeneratorResponse } from "@/lib/retiredGenerator";
 
 export const maxDuration = 30;
 
@@ -30,4 +31,20 @@ export async function GET(req: Request) {
     console.error("[api/blob]", err);
     return NextResponse.json({ error: "Error de blob" }, { status: 500 });
   }
+}
+
+export async function POST() {
+  return retiredGeneratorResponse();
+}
+
+export async function PUT() {
+  return retiredGeneratorResponse();
+}
+
+export async function PATCH() {
+  return retiredGeneratorResponse();
+}
+
+export async function DELETE() {
+  return retiredGeneratorResponse();
 }

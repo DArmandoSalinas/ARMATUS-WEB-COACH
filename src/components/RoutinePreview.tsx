@@ -430,7 +430,7 @@ export function RoutinePreview({
   return (
     <div className={`routine-page${isClara ? " is-clara" : ""}`}>
       <header className="topbar">
-        <Link href="/" className="brand">
+        <Link href="/coach" className="brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="brand__mark"
@@ -441,7 +441,7 @@ export function RoutinePreview({
           />
           <div className="brand__text">
             <div className="brand__name">Armatus</div>
-            <div className="brand__sub">Coach Studio</div>
+            <div className="brand__sub">Coach Portal</div>
           </div>
         </Link>
         <div className="topbar__end">
@@ -790,7 +790,7 @@ export function RoutinePreview({
         <p>
           <strong>ARMATUS</strong>
           {" · "}
-          Coach Studio
+          Coach Portal
           {live.coachName ? ` · ${live.coachName}` : ""}
           {" · "}
           {tx(locale, "footerFor")} {live.clientName}
@@ -800,9 +800,6 @@ export function RoutinePreview({
       {canCoach && (
         <div className="studio-bar no-print">
           <div className="flex flex-wrap gap-2">
-            <Link href="/crear" className="btn btn--ghost">
-              {tx(locale, "newRoutine")}
-            </Link>
             <button
               type="button"
               className="btn btn--ghost"

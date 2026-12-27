@@ -575,7 +575,7 @@ function CoverPage({
         <View style={s.brandRow}>
           <View>
             <Text style={s.brand}>ARMATUS</Text>
-            <Text style={s.brandSub}>Coach Studio</Text>
+            <Text style={s.brandSub}>Coach Portal</Text>
           </View>
           {routine.coachName ? (
             <View style={s.coachPill}>
@@ -883,9 +883,9 @@ export function RoutineDocument({
   return (
     <Document
       title={`ARMATUS · ${routine.clientName}${claraMark}`}
-      author={routine.coachName || "ARMATUS Coach Studio"}
+      author={routine.coachName || "ARMATUS Coach Portal"}
       subject={routine.objective}
-      creator="ARMATUS Coach Studio"
+      creator="ARMATUS Coach Portal"
     >
       <CoverPage
         routine={routine}

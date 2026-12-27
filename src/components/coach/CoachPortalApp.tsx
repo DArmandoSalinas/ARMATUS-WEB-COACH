@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useLocale } from "@/components/LocaleToggle";
 import { SiteTopbar } from "@/components/SiteTopbar";
 import { createCoachPortalClient } from "@/lib/coachPortalClient";
@@ -260,11 +259,7 @@ export function CoachPortalApp() {
               </button>
               <UnitToggle />
             </>
-          ) : (
-            <Link href="/" className="btn btn--ghost coach-signout">
-              {portalTx(locale, "homeStudio")}
-            </Link>
-          )
+          ) : null
         }
       />
 

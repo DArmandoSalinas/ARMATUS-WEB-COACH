@@ -32,8 +32,8 @@ export default function AppError({
           <button type="button" className="btn btn--primary" onClick={reset}>
             {tx(locale, "retry")}
           </button>
-          <Link href="/" className="btn btn--ghost">
-            {tx(locale, "home")}
+          <Link href="/coach" className="btn btn--ghost">
+            {tx(locale, "ctaPortal")}
           </Link>
         </div>
       </div>

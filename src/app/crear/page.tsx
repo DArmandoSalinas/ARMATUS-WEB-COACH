@@ -1,5 +1,5 @@
-import { PromptComposer } from "@/components/PromptComposer";
+import { redirect } from "next/navigation";
 
 export default function CrearPage() {
-  return <PromptComposer />;
+  redirect("/coach");
 }

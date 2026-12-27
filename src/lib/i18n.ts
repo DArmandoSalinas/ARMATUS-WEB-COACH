@@ -327,12 +327,12 @@ Plancha Copenhagen — 3 × 20–30 s/lado`,
 
   errTitle: "Algo falló",
   errBody:
-    "La rutina en pantalla no se perdió si ya estaba guardada. Vuelve a intentar o abre el studio de nuevo.",
+    "Vuelve a intentar o abre el portal de coaches de nuevo.",
   retry: "Reintentar",
   home: "Inicio",
   notFound: "Página no encontrada",
   notFoundBody:
-    "Esa ruta no existe en Coach Studio. Vuelve al inicio o crea una rutina.",
+    "Esa ruta no existe en el portal de coaches ARMATUS. Entra al portal para continuar.",
   loadingRoutine: "Cargando rutina…",
   missingTitle: "Rutina no encontrada",
   missingBody:
@@ -647,12 +647,12 @@ Copenhagen plank — 3 × 20–30 s/side`,
 
   errTitle: "Something failed",
   errBody:
-    "The session on screen was not lost if it was already saved. Try again or reopen the studio.",
+    "Try again or reopen the coach portal.",
   retry: "Try again",
   home: "Home",
   notFound: "Page not found",
   notFoundBody:
-    "That route does not exist in Coach Studio. Go home or create a session.",
+    "That route does not exist in the ARMATUS Coach Portal. Open the portal to continue.",
   loadingRoutine: "Loading session…",
   missingTitle: "Session not found",
   missingBody:

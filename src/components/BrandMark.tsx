@@ -25,7 +25,7 @@ export function BrandMark({ size = "compact", showStudio = true }: BrandMarkProp
               : "mt-1 font-[family-name:var(--font-display)] text-[0.68rem] font-bold tracking-[0.28em] text-[var(--primary)] uppercase"
           }
         >
-          Coach Studio
+          Coach Portal
         </div>
       )}
     </div>

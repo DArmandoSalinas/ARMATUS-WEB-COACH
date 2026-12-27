@@ -8,7 +8,7 @@ export function CoachLoadingScreen() {
   const locale = useLocale();
   return (
     <div className="relative z-10 flex min-h-dvh flex-col">
-      <SiteTopbar />
+      <SiteTopbar portal />
       <div className="flex flex-1 items-center justify-center">
         <div className="coach-boot">
           <div className="loading-core" />

@@ -110,11 +110,8 @@ export default function RutinaPage({ params, searchParams }: PageProps) {
             {tx(locale, "missingBody")}
           </p>
           <div className="mt-6 flex gap-3">
-            <Link href="/crear" className="btn btn--primary">
-              {tx(locale, "ctaCreate")}
-            </Link>
-            <Link href="/" className="btn btn--ghost">
-              {tx(locale, "home")}
+            <Link href="/coach" className="btn btn--primary">
+              {tx(locale, "ctaPortal")}
             </Link>
           </div>
         </div>
