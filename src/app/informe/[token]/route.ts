@@ -1,4 +1,5 @@
 import { armatusApiBaseUrl } from "@/lib/armatusApi";
+import { forwardUpstreamResponse } from "@/lib/coachPortalProxy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -40,15 +41,11 @@ export async function GET(req: Request, ctx: Ctx) {
       cache: "no-store",
       signal: ctrl.signal,
     });
-    const body = await upstream.arrayBuffer();
-    return new Response(body, {
-      status: upstream.status,
-      headers: {
-        "Content-Type":
-          upstream.headers.get("content-type") || "text/html; charset=utf-8",
-        ...privacy,
-      },
-    });
+    return forwardUpstreamResponse(
+      upstream,
+      "text/html; charset=utf-8",
+      privacy,
+    );
   } catch (err) {
     console.error("[informe]", err);
     return Response.json(

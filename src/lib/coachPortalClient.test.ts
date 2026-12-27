@@ -193,6 +193,30 @@ describe("coach portal client", () => {
     assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), { note: "Add a pause." });
     assert.equal(saved.coach_note, "Add a pause.");
   });
+
+  it("treats account deletion 204 No Content as success", async () => {
+    const calls: Call[] = [];
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return new Response(null, { status: 204 });
+      },
+    });
+    await client.deleteAccount();
+    assert.equal(calls[0]?.url, "/api/portal/auth/account");
+    assert.equal(calls[0]?.init?.method, "DELETE");
+    const headers = new Headers(calls[0]?.init?.headers);
+    assert.equal(headers.get("Authorization"), "Bearer jwt");
+  });
+
+  it("treats unlink 204 No Content as success", async () => {
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: async () => new Response(null, { status: 204 }),
+    });
+    await client.unlink(44);
+  });
 });
 
 describe("consent-null handling", () => {

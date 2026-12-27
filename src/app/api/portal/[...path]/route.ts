@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { armatusApiBaseUrl } from "@/lib/armatusApi";
 import {
+  forwardUpstreamResponse,
   joinPortalTarget,
   portalPathAllowed,
 } from "@/lib/coachPortalProxy";
@@ -43,14 +44,7 @@ async function proxy(req: Request, ctx: Ctx) {
 
   try {
     const upstream = await fetch(target, init);
-    const body = await upstream.text();
-    const out = new NextResponse(body, { status: upstream.status });
-    const upstreamType = upstream.headers.get("content-type");
-    out.headers.set(
-      "Content-Type",
-      upstreamType || "application/json; charset=utf-8",
-    );
-    return out;
+    return forwardUpstreamResponse(upstream);
   } catch (err) {
     console.error("[api/portal]", err);
     return NextResponse.json(

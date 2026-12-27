@@ -81,7 +81,9 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         );
       }
       if (data == null) {
-        if (allowEmpty) return undefined as T;
+        if (allowEmpty || res.status === 204 || res.status === 205) {
+          return undefined as T;
+        }
         throw new CoachPortalError(res.status, "unavailable", "empty");
       }
       return data as T;
