@@ -171,6 +171,30 @@ describe("coach portal client", () => {
       /^\/api\/portal\/api\/coach-portal\/athletes\/44\/report\?days=90&client_date=\d{4}-\d{2}-\d{2}&tz_offset_minutes=-?\d+$/,
     );
     assert.equal(report.adherence, null);
+    assert.equal(report.window_days, 90);
+  });
+
+  it("aborts a stale report request without treating it as a timeout", async () => {
+    const client = createCoachPortalClient({
+      getToken: () => "jwt",
+      fetchImpl: (_url, init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          });
+        }),
+    });
+    const ctrl = new AbortController();
+    const pending = client.report(44, 7, ctrl.signal);
+    ctrl.abort();
+    await assert.rejects(
+      () => pending,
+      (err: unknown) => {
+        assert.ok(err instanceof CoachPortalError);
+        assert.equal(err.detail, "aborted");
+        return true;
+      },
+    );
   });
 
   it("posts a coach session note through the portal proxy", async () => {

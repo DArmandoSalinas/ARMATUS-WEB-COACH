@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatStamp } from "@/lib/coachPortalDates";
-import { portalErrorMessage } from "@/lib/coachPortalErrors";
+import { isAuthPortalError, portalErrorMessage } from "@/lib/coachPortalErrors";
+import { expireCoachSession } from "@/lib/coachPortalSession";
 import type { ReportShare, ReportWindow } from "@/lib/coachPortalTypes";
 import { useCoachPortalClient } from "./useCoachPortal";
 import { SendLink } from "./SendLink";
@@ -18,16 +19,29 @@ export function ShareReport({ athleteId, days }: { athleteId: number; days: Repo
   const [share, setShare] = useState<ReportShare | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shareSeq = useRef(0);
+  const daysRef = useRef(days);
+
+  useEffect(() => {
+    daysRef.current = days;
+  }, [days]);
 
   async function create() {
+    if (busy) return;
+    const seq = ++shareSeq.current;
+    const requestedDays = days;
     setBusy(true);
     setError(null);
     try {
-      setShare(await client.shareReport(athleteId, days));
+      const next = await client.shareReport(athleteId, requestedDays);
+      if (seq !== shareSeq.current || requestedDays !== daysRef.current) return;
+      setShare(next);
     } catch (err) {
+      if (seq !== shareSeq.current || requestedDays !== daysRef.current) return;
       setError(portalErrorMessage(locale, err));
+      if (isAuthPortalError(err)) expireCoachSession();
     } finally {
-      setBusy(false);
+      if (seq === shareSeq.current) setBusy(false);
     }
   }
 

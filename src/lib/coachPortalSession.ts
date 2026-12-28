@@ -36,6 +36,16 @@ export function clearCoachToken() {
   writeCoachToken("");
 }
 
+export function clearCoachFlash() {
+  writeCoachFlash("");
+}
+
+/** Drop the JWT and any leftover toast so the next coach on this browser starts clean. */
+export function expireCoachSession() {
+  clearCoachFlash();
+  clearCoachToken();
+}
+
 export function writeCoachFlash(message: string) {
   const value = message.trim();
   try {

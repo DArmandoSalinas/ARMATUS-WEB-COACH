@@ -89,7 +89,7 @@ export function exercisesFromTemplate(
   template: SessionTemplate,
   unit: WeightUnit = "kg",
 ): WorkoutExerciseDraft[] {
-  return template.exercises.map((ex) => ({
+  return (template.exercises ?? []).map((ex) => ({
     name: ex.name,
     sets: ex.sets,
     reps: ex.reps,
@@ -122,7 +122,7 @@ export function weekFromTemplate(
       type: "Training",
       focus: row.focus,
       muscles: row.muscles,
-      exercises: row.exercises.map((ex) => {
+      exercises: (row.exercises ?? []).map((ex) => {
         const load =
           ex.target_weight == null ? null : toUnit(ex.target_weight, unit, ex.unit || "kg");
         return {

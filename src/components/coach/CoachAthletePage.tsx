@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleToggle";
@@ -8,13 +8,17 @@ import { SiteTopbar } from "@/components/SiteTopbar";
 import { portalTx } from "@/lib/coachPortalCopy";
 import {
   CoachPortalError,
+  isAbortPortalError,
+  isAuthPortalError,
+  isNotLinkedError,
   portalErrorMessage,
 } from "@/lib/coachPortalErrors";
 import {
-  clearCoachToken,
   coachAthleteRouteGate,
+  expireCoachSession,
   writeCoachFlash,
 } from "@/lib/coachPortalSession";
+import { createRequestGate } from "@/lib/coachPortalRequest";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
 import { applyCoachNoteToReport } from "@/lib/coachPortalReport";
 import type {
@@ -61,9 +65,27 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   const [toast, setToast] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
   const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const reportGate = useMemo(() => createRequestGate(), []);
+  const loadedDays = useRef<ReportWindow>(30);
+  const unlinkLock = useRef(false);
+  const assignLock = useRef(false);
 
-  const loadAthlete = useCallback(async () => {
-    const [list, me] = await Promise.all([client.listAthletes(), client.me()]);
+  const expireIfNeeded = useCallback(
+    (err: unknown) => {
+      if (!isAuthPortalError(err)) return false;
+      expireCoachSession();
+      router.replace("/coach");
+      return true;
+    },
+    [router],
+  );
+
+  const loadAthlete = useCallback(async (signal?: AbortSignal) => {
+    const [list, me] = await Promise.all([
+      client.listAthletes(signal),
+      client.me(signal),
+    ]);
+    if (signal?.aborted) return null;
     const found =
       (list.athletes ?? []).find((row) => row.athlete_id === athleteId) ?? null;
     setAthlete(found);
@@ -74,36 +96,57 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     return found;
   }, [client, athleteId]);
 
+  const loadReport = useCallback(
+    async (nextDays: ReportWindow, opts?: { silent?: boolean }) => {
+      const ticket = reportGate.next();
+      if (!opts?.silent) {
+        setReportLoading(true);
+        setError(null);
+      }
+      try {
+        const next = await client.report(athleteId, nextDays, ticket.signal);
+        if (!ticket.isCurrent()) return;
+        setReport(next);
+        loadedDays.current = nextDays;
+        setDays(nextDays);
+      } catch (err) {
+        if (!ticket.isCurrent() || isAbortPortalError(err)) return;
+        if (!opts?.silent) {
+          setDays(loadedDays.current);
+          setError(portalErrorMessage(locale, err));
+        }
+        expireIfNeeded(err);
+      } finally {
+        if (ticket.isCurrent() && !opts?.silent) setReportLoading(false);
+      }
+    },
+    [athleteId, client, expireIfNeeded, locale, reportGate],
+  );
+
   useEffect(() => {
-    let cancelled = false;
+    const ticket = reportGate.next();
     const timer = window.setTimeout(() => {
-      loadAthlete()
-        .then(() => client.report(athleteId, 30))
+      loadAthlete(ticket.signal)
+        .then(() => client.report(athleteId, 30, ticket.signal))
         .then((next) => {
-          if (!cancelled) setReport(next);
+          if (!ticket.isCurrent()) return;
+          setReport(next);
+          loadedDays.current = 30;
         })
         .catch((err) => {
-          if (cancelled) return;
+          if (!ticket.isCurrent() || isAbortPortalError(err)) return;
           setError(portalErrorMessage(locale, err));
-          if (
-            err &&
-            typeof err === "object" &&
-            "kind" in err &&
-            (err as { kind: string }).kind === "auth"
-          ) {
-            clearCoachToken();
-            router.replace("/coach");
-          }
+          expireIfNeeded(err);
         })
         .finally(() => {
-          if (!cancelled) setReady(true);
+          if (ticket.isCurrent()) setReady(true);
         });
     }, 0);
     return () => {
-      cancelled = true;
+      reportGate.abort();
       window.clearTimeout(timer);
     };
-  }, [athleteId, client, loadAthlete, locale, router]);
+  }, [athleteId, client, expireIfNeeded, loadAthlete, locale, reportGate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -116,57 +159,64 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     if (!ready) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      client.report(athleteId, days).then(setReport).catch(() => undefined);
+      void loadReport(days, { silent: true });
     };
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
-  }, [athleteId, client, days, ready]);
+  }, [days, loadReport, ready]);
 
   async function handleDays(next: ReportWindow) {
+    if (next === days && report) return;
     setDays(next);
-    setReportLoading(true);
-    setError(null);
-    try {
-      setReport(await client.report(athleteId, next));
-    } catch (err) {
-      setError(portalErrorMessage(locale, err));
-    } finally {
-      setReportLoading(false);
-    }
+    await loadReport(next);
   }
 
   async function handleAssign(payload: AssignPlanPayload): Promise<boolean> {
+    if (assignLock.current || busy) return false;
+    assignLock.current = true;
     setBusy(true);
     setError(null);
     try {
       const sent = await client.assignPlan(athleteId, payload);
       setToast(portalTx(locale, sent.already_done ? "assignedDone" : "assignedOk"));
       try {
-        setReport(await client.report(athleteId, days));
-      } catch {
+        const ticket = reportGate.next();
+        const next = await client.report(athleteId, loadedDays.current, ticket.signal);
+        if (ticket.isCurrent()) setReport(next);
+      } catch (err) {
+        if (!isAbortPortalError(err)) expireIfNeeded(err);
         /* assignment already succeeded; keep the previous report */
       }
       return true;
     } catch (err) {
       setError(portalErrorMessage(locale, err));
+      expireIfNeeded(err);
       return false;
     } finally {
+      assignLock.current = false;
       setBusy(false);
     }
   }
 
   async function handleSaveNote(logId: number, note: string): Promise<CoachNoteResponse> {
-    const result = await client.saveSessionNote(athleteId, logId, note);
-    setReport((prev) => (prev ? applyCoachNoteToReport(prev, result) : prev));
-    setToast(
-      result.coach_note
-        ? portalTx(locale, "noteSaved")
-        : portalTx(locale, "noteCleared"),
-    );
-    return result;
+    try {
+      const result = await client.saveSessionNote(athleteId, logId, note);
+      setReport((prev) => (prev ? applyCoachNoteToReport(prev, result) : prev));
+      setToast(
+        result.coach_note
+          ? portalTx(locale, "noteSaved")
+          : portalTx(locale, "noteCleared"),
+      );
+      return result;
+    } catch (err) {
+      expireIfNeeded(err);
+      throw err;
+    }
   }
 
   async function handleUnlink() {
+    if (unlinkLock.current || busy) return;
+    unlinkLock.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -174,8 +224,15 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       writeCoachFlash(portalTx(locale, "unlinkedOk"));
       router.push("/coach");
     } catch (err) {
+      if (isNotLinkedError(err)) {
+        writeCoachFlash(portalTx(locale, "unlinkedOk"));
+        router.push("/coach");
+        return;
+      }
       setError(portalErrorMessage(locale, err));
+      expireIfNeeded(err);
     } finally {
+      unlinkLock.current = false;
       setBusy(false);
       setConfirmUnlink(false);
     }
@@ -195,6 +252,32 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     return (
       <>
         <div className="alert-error" role="alert">{error}</div>
+        <button
+          type="button"
+          className="btn btn--soft coach-add"
+          onClick={() => {
+            setReady(false);
+            setError(null);
+            const ticket = reportGate.next();
+            loadAthlete(ticket.signal)
+              .then(() => client.report(athleteId, days, ticket.signal))
+              .then((next) => {
+                if (!ticket.isCurrent()) return;
+                setReport(next);
+                loadedDays.current = days;
+              })
+              .catch((err) => {
+                if (!ticket.isCurrent() || isAbortPortalError(err)) return;
+                setError(portalErrorMessage(locale, err));
+                expireIfNeeded(err);
+              })
+              .finally(() => {
+                if (ticket.isCurrent()) setReady(true);
+              });
+          }}
+        >
+          {portalTx(locale, "retry")}
+        </button>
         <Link href="/coach" className="btn btn--soft coach-add">
           {portalTx(locale, "backRoster")}
         </Link>
@@ -234,6 +317,34 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       </div>
 
       {error ? <div className="alert-error" role="alert">{error}</div> : null}
+      {!report ? (
+        <button
+          type="button"
+          className="btn btn--soft coach-add"
+          onClick={() => {
+            setReady(false);
+            setError(null);
+            const ticket = reportGate.next();
+            loadAthlete(ticket.signal)
+              .then(() => client.report(athleteId, days, ticket.signal))
+              .then((next) => {
+                if (!ticket.isCurrent()) return;
+                setReport(next);
+                loadedDays.current = days;
+              })
+              .catch((err) => {
+                if (!ticket.isCurrent() || isAbortPortalError(err)) return;
+                setError(portalErrorMessage(locale, err));
+                expireIfNeeded(err);
+              })
+              .finally(() => {
+                if (ticket.isCurrent()) setReady(true);
+              });
+          }}
+        >
+          {portalTx(locale, "retry")}
+        </button>
+      ) : null}
 
       <div id="tab-panel" role="tabpanel" aria-labelledby={"tab-" + tab} className="coach-view">
         {report && tab === "summary" ? (

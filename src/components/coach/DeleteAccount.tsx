@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
-import { portalErrorMessage } from "@/lib/coachPortalErrors";
-import { clearCoachToken, writeCoachFlash } from "@/lib/coachPortalSession";
+import { isAuthPortalError, portalErrorMessage } from "@/lib/coachPortalErrors";
+import { expireCoachSession, writeCoachFlash } from "@/lib/coachPortalSession";
 import { useCoachPortalClient } from "./useCoachPortal";
 
 /** Discreet self-serve account deletion with an explicit confirmation step. */
@@ -16,14 +16,16 @@ export function DeleteAccount() {
   const [error, setError] = useState<string | null>(null);
 
   async function handleDelete() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
       await client.deleteAccount();
       writeCoachFlash(portalTx(locale, "deleteAccountDone"));
-      clearCoachToken();
+      expireCoachSession();
     } catch (err) {
       setError(portalErrorMessage(locale, err));
+      if (isAuthPortalError(err)) expireCoachSession();
       setBusy(false);
     }
   }

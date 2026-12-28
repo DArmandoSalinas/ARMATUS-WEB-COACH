@@ -46,10 +46,10 @@ function asStatus<T extends string>(value: unknown, allowed: readonly T[], fallb
   return (allowed as readonly string[]).includes(text) ? (text as T) : fallback;
 }
 
-function asIntList(value: unknown): number[] | null {
+function asRepList(value: unknown): number[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const nums = value
-    .map((item) => asInt(item))
+    .map((item) => asNumber(item))
     .filter((item): item is number => item != null);
   return nums.length ? nums : null;
 }
@@ -110,8 +110,8 @@ export function normalizePvaExercise(raw: unknown): PvaExercise | null {
     ),
     prescribed_unit: asText(row.prescribed_unit) ?? "kg",
     actual_sets: asInt(row.actual_sets),
-    actual_reps: asInt(row.actual_reps),
-    actual_set_reps: asIntList(row.actual_set_reps) ?? asIntList(row.set_reps),
+    actual_reps: asNumber(row.actual_reps),
+    actual_set_reps: asRepList(row.actual_set_reps) ?? asRepList(row.set_reps),
     actual_weight: asNumber(row.actual_weight) ?? asNumber(row.actual_top_weight),
     actual_set_weights: firstNumberList(
       row.actual_set_weights,

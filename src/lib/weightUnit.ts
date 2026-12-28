@@ -16,6 +16,7 @@ export function asUnit(raw: unknown): WeightUnit | null {
  * 2.5 lb plate step is that step.
  */
 export function toUnit(value: number, unit: WeightUnit, stored: unknown = "kg"): number {
+  if (!Number.isFinite(value)) return Number.NaN;
   const from = asUnit(stored) ?? "kg";
   if (from === unit) return Math.round(value * 10) / 10;
   if (unit === "kg") return Math.round(value * KG_PER_LB * 10) / 10;
@@ -40,6 +41,7 @@ export function toKilograms(value: number, unit: WeightUnit): number {
 }
 
 export function formatNumber(value: number, locale: Locale, digits = 1): string {
+  if (!Number.isFinite(value)) return "—";
   return value.toLocaleString(locale === "en" ? "en-US" : "es-MX", { maximumFractionDigits: digits });
 }
 
@@ -53,6 +55,7 @@ export function loadLabel(
 }
 
 export function volumeLabel(kg: number, unit: WeightUnit, locale: Locale): string {
+  if (!Number.isFinite(kg)) return "—";
   return formatNumber(unit === "lb" ? kg / KG_PER_LB : kg, locale, 0) + " " + unit;
 }
 

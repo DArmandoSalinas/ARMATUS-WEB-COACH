@@ -182,6 +182,8 @@ export function AssignComposer({
         : "blank",
   );
   const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
+  const [sending, setSending] = useState(false);
+  const locked = busy || sending;
   if (typedIn !== unit) {
     // The coach switched units with loads already typed.
     setTypedIn(unit);
@@ -221,6 +223,7 @@ export function AssignComposer({
 
   async function submitWorkout(e: React.FormEvent) {
     e.preventDefault();
+    if (locked) return;
     const payload = buildWorkoutPayload({
       title,
       notes,
@@ -237,21 +240,27 @@ export function AssignComposer({
       return;
     }
     setHint(null);
-    if (await onAssign(payload)) {
-      setNotes("");
-      setDate(null);
-      if (defaultWorkout) {
-        pickTemplate(defaultWorkout);
-      } else {
-        setTitle("");
-        setExercises(emptyWorkoutExercises());
-        setSource("blank");
+    setSending(true);
+    try {
+      if (await onAssign(payload)) {
+        setNotes("");
+        setDate(null);
+        if (defaultWorkout) {
+          pickTemplate(defaultWorkout);
+        } else {
+          setTitle("");
+          setExercises(emptyWorkoutExercises());
+          setSource("blank");
+        }
       }
+    } finally {
+      setSending(false);
     }
   }
 
   async function submitWeek(e: React.FormEvent) {
     e.preventDefault();
+    if (locked) return;
     const blank = blankTrainingDays(days);
     if (blank.length) {
       const names = blank.map((day) => weekdayLabel(locale, day)).join(", ");
@@ -265,19 +274,24 @@ export function AssignComposer({
       return;
     }
     setHint(null);
-    const sent = await onAssign(
-      buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
-    );
-    if (sent) {
-      setWeekTitle("");
-      setWeekNotes("");
-      if (weekTemplate) {
-        setDays(weekFromTemplate(weekTemplate, unit));
-        setSource("week");
-      } else {
-        setDays(emptyWeekDraft());
-        setSource("blank");
+    setSending(true);
+    try {
+      const sent = await onAssign(
+        buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
+      );
+      if (sent) {
+        setWeekTitle("");
+        setWeekNotes("");
+        if (weekTemplate) {
+          setDays(weekFromTemplate(weekTemplate, unit));
+          setSource("week");
+        } else {
+          setDays(emptyWeekDraft());
+          setSource("blank");
+        }
       }
+    } finally {
+      setSending(false);
     }
   }
 
@@ -299,13 +313,6 @@ export function AssignComposer({
       onClick={() => {
         setMode(value);
         setHint(null);
-        if (value === "weekly_plan") {
-          pickCurrentWeek(Boolean(weekTemplate));
-        } else if (defaultWorkout) {
-          pickTemplate(defaultWorkout);
-        } else {
-          pickTemplate(null);
-        }
       }}
     >
       {label}
@@ -403,8 +410,8 @@ export function AssignComposer({
           </label>
 
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
-          <button type="submit" className="btn btn--primary coach-submit" disabled={busy}>
-            {busy ? portalTx(locale, "sending") : portalTx(locale, "sendWorkout")}
+          <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
+            {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWorkout")}
           </button>
         </form>
       ) : (
@@ -479,8 +486,8 @@ export function AssignComposer({
             />
           </label>
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
-          <button type="submit" className="btn btn--primary coach-submit" disabled={busy}>
-            {busy ? portalTx(locale, "sending") : portalTx(locale, "sendWeek")}
+          <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
+            {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWeek")}
           </button>
         </form>
       )}

@@ -113,6 +113,21 @@ const MESSAGES: Record<Locale, Record<PortalErrorKind, string>> = {
   },
 };
 
+export function isAuthPortalError(error: unknown): boolean {
+  return error instanceof CoachPortalError && error.kind === "auth";
+}
+
+export function isAbortPortalError(error: unknown): boolean {
+  return error instanceof CoachPortalError && error.detail === "aborted";
+}
+
+export function isNotLinkedError(error: unknown): boolean {
+  return (
+    error instanceof CoachPortalError &&
+    (error.kind === "not_linked" || error.status === 404)
+  );
+}
+
 export function portalErrorMessage(
   locale: Locale,
   error: unknown,
