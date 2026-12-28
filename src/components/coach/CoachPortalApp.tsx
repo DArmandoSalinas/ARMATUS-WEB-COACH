@@ -1,17 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { SiteTopbar } from "@/components/SiteTopbar";
 import { createCoachPortalClient } from "@/lib/coachPortalClient";
 import { portalTx } from "@/lib/coachPortalCopy";
-import { portalErrorMessage } from "@/lib/coachPortalErrors";
+import {
+  isAbortPortalError,
+  isAuthPortalError,
+  portalErrorMessage,
+} from "@/lib/coachPortalErrors";
 import { asUnit, sharedUnit, suggestUnit } from "@/lib/weightUnit";
 import {
-  clearCoachToken,
+  clearCoachFlash,
+  expireCoachSession,
+  readCoachToken,
+  signOutCoach,
   takeCoachFlash,
   writeCoachToken,
 } from "@/lib/coachPortalSession";
+import { createRequestGate } from "@/lib/coachPortalRequest";
 import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
 import { AddAthlete } from "./AddAthlete";
 import { AthleteRoster } from "./AthleteRoster";
@@ -21,6 +29,7 @@ import { DeleteAccount } from "./DeleteAccount";
 import { CoachToast } from "./CoachToast";
 import { UnitToggle } from "./UnitToggle";
 import {
+  useCoachFlash,
   useCoachPortalClient,
   useCoachSessionReady,
   useCoachToken,
@@ -38,47 +47,56 @@ function CoachDashboard({ token }: { token: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [editingName, setEditingName] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const gate = useMemo(() => createRequestGate(), []);
 
-  const loadRoster = useCallback(async () => {
-    const profile = await client.me();
+  const loadRoster = useCallback(async (signal?: AbortSignal) => {
+    const profile = await client.me(signal);
+    if (signal?.aborted) return;
     setMe(profile);
+    let next = profile;
     if (profile.account_kind !== "coach") {
       await client.activate();
-      setMe(await client.me());
+      next = await client.me(signal);
+      if (signal?.aborted) return;
+      setMe(next);
     }
-    const list = await client.listAthletes();
+    const list = await client.listAthletes(signal);
+    if (signal?.aborted) return;
     setAthletes(list.athletes ?? []);
-    suggestUnit(asUnit(profile.weight_unit) ?? sharedUnit(list.athletes ?? []));
+    suggestUnit(asUnit(next.weight_unit) ?? sharedUnit(list.athletes ?? []));
   }, [client]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      loadRoster()
-        .catch((err) => {
-          if (cancelled) return;
-          setError(portalErrorMessage(locale, err));
-          if (
-            err &&
-            typeof err === "object" &&
-            "kind" in err &&
-            (err as { kind: string }).kind === "auth"
-          ) {
-            clearCoachToken();
-          }
-        })
-        .finally(() => {
-          if (cancelled) return;
+  const refreshRoster = useCallback(() => {
+    const ticket = gate.next();
+    setReady(false);
+    setLoadFailed(false);
+    setError(null);
+    loadRoster(ticket.signal)
+      .catch((err) => {
+        if (!ticket.isCurrent() || isAbortPortalError(err)) return;
+        setLoadFailed(true);
+        setError(portalErrorMessage(locale, err));
+        if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
+      })
+      .finally(() => {
+        if (!ticket.isCurrent()) return;
+        // A 401 already wrote the sign-in flash; do not consume it as a roster toast.
+        if (readCoachToken()) {
           const flash = takeCoachFlash();
           if (flash) setToast(flash);
-          setReady(true);
-        });
-    }, 0);
+        }
+        setReady(true);
+      });
+  }, [gate, loadRoster, locale]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => refreshRoster(), 0);
     return () => {
-      cancelled = true;
+      gate.abort();
       window.clearTimeout(timer);
     };
-  }, [token, loadRoster, locale]);
+  }, [token, refreshRoster, gate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -88,7 +106,7 @@ function CoachDashboard({ token }: { token: string }) {
 
   async function handleName(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (busy || !name.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -98,12 +116,14 @@ function CoachDashboard({ token }: { token: string }) {
       setToast(portalTx(locale, "nameSaved"));
     } catch (err) {
       setError(portalErrorMessage(locale, err));
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleLink(code: string) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -116,6 +136,7 @@ function CoachDashboard({ token }: { token: string }) {
       setToast(portalTx(locale, "linkedOk"));
     } catch (err) {
       setError(portalErrorMessage(locale, err));
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
     }
@@ -127,6 +148,19 @@ function CoachDashboard({ token }: { token: string }) {
         <div className="loading-core" />
         <p>{portalTx(locale, "loading")}</p>
       </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <>
+        <div className="alert-error" role="alert">
+          {error || portalTx(locale, "loadFailed")}
+        </div>
+        <button type="button" className="btn btn--soft coach-add" onClick={refreshRoster}>
+          {portalTx(locale, "retry")}
+        </button>
+      </>
     );
   }
 
@@ -207,6 +241,7 @@ export function CoachPortalApp() {
   const locale = useLocale();
   const token = useCoachToken();
   const sessionReady = useCoachSessionReady();
+  const sessionNotice = useCoachFlash();
   const client = useCoachPortalClient();
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<unknown>(null);
@@ -217,6 +252,7 @@ export function CoachPortalApp() {
     password: string,
     name: string,
   ) {
+    if (busy) return;
     setBusy(true);
     setAuthError(null);
     try {
@@ -233,6 +269,7 @@ export function CoachPortalApp() {
           .activate({ name })
           .catch(() => undefined);
       }
+      clearCoachFlash();
       writeCoachToken(result.access_token);
     } catch (err) {
       setAuthError(err);
@@ -252,7 +289,7 @@ export function CoachPortalApp() {
                 type="button"
                 className="btn btn--ghost coach-signout"
                 onClick={() => {
-                  clearCoachToken();
+                  signOutCoach();
                   setAuthError(null);
                 }}
               >
@@ -275,9 +312,16 @@ export function CoachPortalApp() {
             <CoachLanding />
             <CoachAuthForm
               busy={busy}
-              error={authError ? portalErrorMessage(locale, authError) : null}
+              error={
+                authError
+                  ? portalErrorMessage(locale, authError)
+                  : sessionNotice
+              }
               onSubmit={handleAuth}
-              onClearError={() => setAuthError(null)}
+              onClearError={() => {
+                setAuthError(null);
+                clearCoachFlash();
+              }}
             />
           </div>
         ) : (

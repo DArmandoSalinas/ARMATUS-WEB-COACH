@@ -25,6 +25,8 @@ describe("coach portal in pounds", () => {
     assert.equal(loadLabel(61.2, "lb", "es"), "135 lb");
     assert.equal(volumeLabel(4100, "lb", "en"), "9,039 lb");
     assert.equal(volumeLabel(4100, "kg", "en"), "4,100 kg");
+    assert.equal(volumeLabel(Number.NaN, "kg", "en"), "—");
+    assert.equal(loadLabel(Number.POSITIVE_INFINITY, "kg", "en"), "— kg");
     assert.equal(recordLabel(225, "lb", "kg", "en"), "102.1 kg");
     assert.equal(recordLabel(12, "reps", "lb", "en"), "12 reps");
     const pr = { code: "new_prs", tone: "good" as const, params: { count: 1, exercise: "Sentadilla", value: 102.1, unit: "kg" } };

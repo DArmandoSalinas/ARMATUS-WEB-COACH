@@ -62,7 +62,9 @@ export function classifyPortalError(
   }
   if (status === 429) return "rate_limit";
   if (status === 409) return "already_linked";
-  if (status === 403) return "plan_consent";
+  if (status === 403) {
+    return path.includes("/assign-plan") ? "plan_consent" : "unavailable";
+  }
   if (status === 404 || status === 405) {
     if (path.includes("/link")) return "invalid_code";
     if (path.includes("/logs/") && path.includes("/note")) return "unavailable";
@@ -112,6 +114,21 @@ const MESSAGES: Record<Locale, Record<PortalErrorKind, string>> = {
     unknown: "Something failed. Try again.",
   },
 };
+
+export function isAuthPortalError(error: unknown): boolean {
+  return error instanceof CoachPortalError && error.kind === "auth";
+}
+
+export function isAbortPortalError(error: unknown): boolean {
+  return error instanceof CoachPortalError && error.detail === "aborted";
+}
+
+export function isNotLinkedError(error: unknown): boolean {
+  return (
+    error instanceof CoachPortalError &&
+    (error.kind === "not_linked" || error.status === 404)
+  );
+}
 
 export function portalErrorMessage(
   locale: Locale,

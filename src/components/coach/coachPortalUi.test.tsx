@@ -291,6 +291,68 @@ describe("athlete report tabs", () => {
     assert.doesNotMatch(html, /Completó 0 de 1/);
   });
 
+  it("renders a partial backend report without crashing or showing NaN", () => {
+    const html = renderReport({
+      ...report,
+      volume: {
+        ...report.volume!,
+        total_volume_kg: Number.NaN,
+        total_sets: undefined as unknown as number,
+      },
+      plan: {
+        has_plan: true,
+        generated_at: null,
+        phase: null,
+        key_lifts: undefined as unknown as string[],
+        weekly_hard_sets: null,
+      },
+      lifts: [
+        {
+          key: "rdl",
+          name: "RDL",
+          sessions: 2,
+          last: null as unknown as NonNullable<AthleteReport["lifts"]>[number]["last"],
+          change_pct: Number.NaN,
+          stalled: false,
+          next: { weight_kg: Number.NaN, reps: 8, change: "load" },
+          points: null as unknown as Array<{ date: string; e1rm: number }>,
+        },
+      ],
+      weekly: [{ week_start: "2026-12-15", sessions: Number.NaN, volume_kg: 1, minutes: 1 }],
+      prescribed_vs_actual: {
+        prescribed_sessions: 1,
+        completed_sessions: 1,
+        sessions: [
+          {
+            date: "2026-12-18",
+            title: "T".repeat(160),
+            status: "completed",
+            log_id: 91,
+            exercises: [
+              {
+                name: "E".repeat(160),
+                prescribed_sets: 3,
+                prescribed_reps: "8.5",
+                prescribed_weight: 80.25,
+                prescribed_unit: "kg",
+                actual_sets: 3,
+                actual_reps: 8.5,
+                actual_set_reps: [8.5, 8, 7.5],
+                actual_weight: 80.25,
+                status: "hit",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    assert.match(html, /Tiene plan/);
+    assert.match(html, /8.5\/8\/7.5/);
+    assert.doesNotMatch(html, /NaN/);
+    assert.doesNotMatch(html, /Infinity/);
+    assert.doesNotMatch(html, /undefined/);
+  });
+
   it("stays quiet when prescribed_vs_actual is missing", () => {
     const html = renderReport({ ...report, prescribed_vs_actual: null, plan: { ...report.plan!, phase: "hypertrophy_accumulation" } });
     assert.doesNotMatch(html, /Lo planeado/);

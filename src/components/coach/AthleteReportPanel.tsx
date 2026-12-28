@@ -162,7 +162,9 @@ function PvaSessionCard({
                         </td>
                       ) : null}
                       <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
-                        {exercise.actual_sets ? formatActualLoad(exercise, unit, locale) : "—"}
+                        {exercise.actual_sets || exercise.actual_reps || exercise.actual_set_reps?.length
+                          ? formatActualLoad(exercise, unit, locale)
+                          : "—"}
                       </td>
                       {targeted ? (
                         <td data-label={portalTx(locale, "detail")}>
@@ -280,10 +282,10 @@ export function SummaryView({
           {report.volume ? (
             <>
               <p className="coach-stat__value tabular-nums">
-                {volumeLabel(report.volume.total_volume_kg, unit, locale)}
+                {volumeLabel(report.volume.total_volume_kg ?? 0, unit, locale)}
               </p>
               <p className="coach-stat__meta tabular-nums">
-                {trendLabel(report.volume.trend, locale)} · {report.volume.total_sets}{" "}
+                {trendLabel(report.volume.trend, locale)} · {report.volume.total_sets ?? 0}{" "}
                 {portalTx(locale, "setsTotal")}
               </p>
             </>
@@ -320,8 +322,8 @@ export function SummaryView({
                   noPlan: portalTx(locale, "noPlan"),
                 })}
               </p>
-              {report.plan.has_plan && report.plan.key_lifts.length ? (
-                <p className="coach-stat__meta">{report.plan.key_lifts.join(", ")}</p>
+              {report.plan.has_plan && (report.plan.key_lifts ?? []).length ? (
+                <p className="coach-stat__meta">{(report.plan.key_lifts ?? []).join(", ")}</p>
               ) : null}
             </>
           ) : secret}

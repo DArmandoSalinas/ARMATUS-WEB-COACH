@@ -2649,6 +2649,7 @@ html[data-theme="clara"] .ex-nav {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   font-size: 1.35rem;
+  overflow-wrap: anywhere;
 }
 
 .coach-card__goal,
@@ -3055,6 +3056,11 @@ html[data-theme="clara"] .coach-field select {
 
 .coach-pva-session__toggle strong {
   display: block;
+  overflow-wrap: anywhere;
+}
+
+.coach-pva-session__toggle > span:first-child {
+  min-width: 0;
 }
 
 .coach-pva-session__aside {
@@ -3099,6 +3105,7 @@ html[data-theme="clara"] .coach-field select {
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .coach-pva-table .coach-pill {
@@ -3765,6 +3772,12 @@ html[data-theme="clara"] {
   align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
+}
+
+.coach-hero h1,
+.coach-list li,
+.coach-session strong {
+  overflow-wrap: anywhere;
 }
 .coach-hero--athlete p {
   display: flex;

@@ -46,11 +46,12 @@ export function FocusCard({
 }
 
 function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return null;
-  const lo = Math.min(...values);
-  const span = Math.max(...values) - lo;
-  const pts = values.map((v, i) => [
-    4 + (i * 92) / (values.length - 1),
+  const clean = values.filter((value) => Number.isFinite(value));
+  if (clean.length < 2) return null;
+  const lo = Math.min(...clean);
+  const span = Math.max(...clean) - lo;
+  const pts = clean.map((v, i) => [
+    4 + (i * 92) / (clean.length - 1),
     span ? 26 - ((v - lo) / span) * 20 : 16,
   ]);
   const [x, y] = pts[pts.length - 1];
@@ -80,31 +81,33 @@ export function LiftTrends({ lifts, days }: { lifts: LiftTrend[] | null | undefi
       ) : (
         <ul className="coach-lifts">
           {lifts.map((lift) => {
-            const change = lift.change_pct ?? 0;
+            const change = Number.isFinite(lift.change_pct) ? (lift.change_pct as number) : 0;
             const tone = lift.stalled ? "warn" : change >= 1 ? "good" : "flat";
+            const lastWeight = lift.last?.weight_kg;
+            const lastReps = lift.last?.reps;
             return (
-              <li key={lift.key} className={`coach-lift coach-lift--${tone}`}>
+              <li key={lift.key || lift.name} className={`coach-lift coach-lift--${tone}`}>
                 <div className="coach-lift__name">
                   <strong>{lift.name}</strong>
                   <span>
                     {lift.stalled ? portalTx(locale, "liftStalled") : changeLabel(change, locale)}
                     {" · "}
-                    {lift.sessions} {portalTx(locale, "liftSessions")}
+                    {lift.sessions ?? 0} {portalTx(locale, "liftSessions")}
                   </span>
                 </div>
-                <Sparkline values={lift.points.map((p) => p.e1rm)} />
+                <Sparkline values={(lift.points ?? []).map((p) => p.e1rm)} />
                 <dl>
                   <div>
                     <dt>{portalTx(locale, "liftLast")}</dt>
                     <dd className="tabular-nums">
-                      {loadLabel(lift.last.weight_kg, unit, locale)} × {lift.last.reps}
+                      {lastWeight == null ? "—" : `${loadLabel(lastWeight, unit, locale)} × ${lastReps ?? "—"}`}
                     </dd>
                   </div>
-                  {lift.next ? (
+                  {lift.next && lastWeight != null ? (
                     <div>
                       <dt>{portalTx(locale, "liftNext")}</dt>
                       <dd className="tabular-nums">
-                        {formatNumber(nextToUnit(lift.next.change === "reps" ? lift.last.weight_kg : lift.next.weight_kg, lift.last.weight_kg, unit), locale)} {unit} × {lift.next.reps}
+                        {formatNumber(nextToUnit(lift.next.change === "reps" ? lastWeight : lift.next.weight_kg, lastWeight, unit), locale)} {unit} × {lift.next.reps}
                         {lift.next.change === "reps" ? ` ${portalTx(locale, "liftEverySet")}` : ""}
                       </dd>
                     </div>
@@ -128,7 +131,7 @@ export function WeeklyRhythm({
 }) {
   const locale = useLocale();
   if (!weeks?.length || !weeks.some((w) => w.sessions)) return null;
-  const top = Math.max(goal ?? 0, ...weeks.map((w) => w.sessions), 1);
+  const top = Math.max(goal ?? 0, ...weeks.map((w) => (Number.isFinite(w.sessions) ? w.sessions : 0)), 1);
   return (
     <article className="coach-block">
       <h3>{portalTx(locale, "rhythmTitle")}</h3>
@@ -147,9 +150,9 @@ export function WeeklyRhythm({
               className={met ? "is-met" : undefined}
               aria-label={`${formatDay(week.week_start, locale)}: ${week.sessions}`}
             >
-              <span className="coach-rhythm__n tabular-nums">{week.sessions}</span>
+              <span className="coach-rhythm__n tabular-nums">{Number.isFinite(week.sessions) ? week.sessions : 0}</span>
               <span className="coach-rhythm__bar">
-                <span style={{ height: `${(week.sessions / top) * 100}%` }} />
+                <span style={{ height: `${((Number.isFinite(week.sessions) ? week.sessions : 0) / top) * 100}%` }} />
               </span>
               <span className="coach-rhythm__label tabular-nums">
                 {now

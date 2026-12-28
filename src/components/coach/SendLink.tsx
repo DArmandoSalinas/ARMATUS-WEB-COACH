@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 
@@ -15,6 +15,13 @@ export function SendLink({ value, message, multiline = false }: {
   const locale = useLocale();
   const box = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current != null) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
 
   async function copy() {
     try {
@@ -24,7 +31,8 @@ export function SendLink({ value, message, multiline = false }: {
       document.execCommand("copy");
     }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 2500);
+    if (copiedTimer.current != null) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 2500);
   }
 
   const shared = {

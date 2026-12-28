@@ -18,6 +18,13 @@ import type {
   UnlinkResponse,
 } from "./coachPortalTypes";
 import { clampCoachNote } from "./coachPortalReport";
+import {
+  normalizeAthleteReport,
+  normalizeAthletesResponse,
+  normalizeCoachMe,
+  normalizeLinkedAthlete,
+} from "./coachPortalNormalize";
+import { mergeAbortSignals } from "./coachPortalRequest";
 
 export const PORTAL_PROXY_PREFIX = "/api/portal";
 export const PORTAL_TIMEOUT_MS = 20_000;
@@ -55,7 +62,7 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
     path: string,
     init: RequestInit & { auth?: boolean; allowEmpty?: boolean } = {},
   ): Promise<T> {
-    const { auth = true, headers, allowEmpty = false, ...rest } = init;
+    const { auth = true, headers, allowEmpty = false, signal: callerSignal, ...rest } = init;
     const token = auth ? options.getToken?.() ?? null : null;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -69,7 +76,7 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
       const res = await fetchImpl(joinUrl(path), {
         ...rest,
         headers: merged,
-        signal: ctrl.signal,
+        signal: mergeAbortSignals(ctrl.signal, callerSignal),
       });
       const data = await parseBody(res);
       if (!res.ok) {
@@ -93,7 +100,11 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         (err instanceof DOMException && err.name === "AbortError") ||
         (err instanceof Error && err.name === "AbortError")
       ) {
-        throw new CoachPortalError(0, "network", "timeout");
+        throw new CoachPortalError(
+          0,
+          "network",
+          callerSignal?.aborted ? "aborted" : "timeout",
+        );
       }
       throw new CoachPortalError(
         0,
@@ -133,21 +144,42 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         },
       );
     },
-    me() {
-      return request<CoachMe>("/api/coach-portal/me");
+    async me(signal?: AbortSignal) {
+      return normalizeCoachMe(await request<CoachMe>("/api/coach-portal/me", { signal }));
     },
-    listAthletes() {
-      return request<AthletesResponse>(`/api/coach-portal/athletes?${clientDateQuery()}`);
+    async listAthletes(signal?: AbortSignal) {
+      return normalizeAthletesResponse(
+        await request<AthletesResponse>(`/api/coach-portal/athletes?${clientDateQuery()}`, {
+          signal,
+        }),
+      );
     },
-    linkAthlete(inviteCode: string) {
-      return request<LinkAthleteResponse>("/api/coach-portal/link", {
+    async linkAthlete(inviteCode: string) {
+      const linked = await request<LinkAthleteResponse>("/api/coach-portal/link", {
         method: "POST",
         body: JSON.stringify({ invite_code: normalizeInviteCode(inviteCode) }),
       });
+      const athlete = normalizeLinkedAthlete(linked.athlete) ?? {
+        athlete_id: linked.athlete_id,
+        name: null,
+        goal: null,
+        adherence_7d_pct: null,
+        sessions_7d: null,
+        last_workout: null,
+        readiness: null,
+        injury_flag: null,
+        injuries: null,
+        consent: { logs: true, readiness: true, plan: true, injuries: true },
+        linked_at: null,
+      };
+      return { ...linked, athlete_id: athlete.athlete_id, athlete };
     },
-    report(athleteId: number, days: ReportWindow) {
-      return request<AthleteReport>(
-        `/api/coach-portal/athletes/${athleteId}/report?days=${days}&${clientDateQuery()}`,
+    async report(athleteId: number, days: ReportWindow, signal?: AbortSignal) {
+      return normalizeAthleteReport(
+        await request<AthleteReport>(
+          `/api/coach-portal/athletes/${athleteId}/report?days=${days}&${clientDateQuery()}`,
+          { signal },
+        ),
       );
     },
     assignPlan(athleteId: number, payload: AssignPlanPayload) {
@@ -156,11 +188,15 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
         { method: "POST", body: JSON.stringify(payload) },
       );
     },
-    shareReport(athleteId: number, days: ReportWindow) {
-      return request<ReportShare>(
+    async shareReport(athleteId: number, days: ReportWindow) {
+      const share = await request<ReportShare>(
         `/api/coach-portal/athletes/${athleteId}/share?days=${days}&${clientDateQuery()}`,
         { method: "POST" },
       );
+      if (!share?.url?.trim()) {
+        throw new CoachPortalError(502, "unavailable", "empty");
+      }
+      return share;
     },
     /** Permanently deletes the signed-in coach account (backend answers 204). */
     async deleteAccount() {

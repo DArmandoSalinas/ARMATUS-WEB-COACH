@@ -257,6 +257,8 @@ const es = {
   rirLabel: "RIR",
   assignedDone: "Enviado. Ya lo había entrenado, así que quedó como hecho.",
   addName: "Escribe tu nombre",
+  retry: "Reintentar",
+  loadFailed: "No se pudo cargar. Revisa la conexión e inténtalo de nuevo.",
 } as const;
 
 const en: { [K in keyof typeof es]: string } = {
@@ -516,6 +518,8 @@ const en: { [K in keyof typeof es]: string } = {
   rirLabel: "RIR",
   assignedDone: "Sent. They had already trained it, so it counts as done.",
   addName: "Add your name",
+  retry: "Try again",
+  loadFailed: "Could not load this. Check the connection and try again.",
 };
 
 export type PortalCopyKey = keyof typeof es;
