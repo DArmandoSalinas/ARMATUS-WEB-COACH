@@ -22,20 +22,21 @@ const outfit = Outfit({
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.armatus.space"),
   title: {
-    default: "ARMATUS Coach Portal",
+    default: "ARMATUS Coach Studio",
     template: "%s · ARMATUS",
   },
   description:
-    "Portal de coaches ARMATUS: sigue a tus atletas, asígnales entrenos y mándales notas. Todo llega a su app.",
-  applicationName: "ARMATUS Coach Portal",
+    "ARMATUS Coach Studio: más que otra hoja de cálculo. Planeado vs hecho, roster y reportes. Gratis para empezar. More than another spreadsheet — prescribed vs actual, free to start.",
+  applicationName: "ARMATUS Coach Studio",
   openGraph: {
-    title: "ARMATUS Coach Portal",
+    title: "ARMATUS Coach Studio",
     description:
-      "Portal de coaches ARMATUS: sigue a tus atletas, asígnales entrenos y mándales notas. Todo llega a su app.",
+      "Más que otra hoja de cálculo: planeado vs hecho, roster y reportes. Gratis para empezar. More than another spreadsheet — prescribed vs actual. Free to start.",
     siteName: "ARMATUS",
     type: "website",
     locale: "es_MX",
-    images: [{ url: "/share.jpg", width: 1200, height: 630, alt: "ARMATUS Coach Portal" }],
+    alternateLocale: ["en_US"],
+    images: [{ url: "/share.jpg", width: 1200, height: 630, alt: "ARMATUS Coach Studio" }],
   },
   twitter: { card: "summary_large_image" },
   icons: {

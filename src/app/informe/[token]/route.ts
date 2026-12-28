@@ -1,5 +1,6 @@
 import { armatusApiBaseUrl } from "@/lib/armatusApi";
 import { forwardUpstreamResponse } from "@/lib/coachPortalProxy";
+import { informeErrorResponse } from "@/lib/informeErrorPage";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -41,6 +42,12 @@ export async function GET(req: Request, ctx: Ctx) {
       cache: "no-store",
       signal: ctrl.signal,
     });
+    if (upstream.status === 404 || upstream.status === 410) {
+      return informeErrorResponse(req, "invalid", 404, privacy);
+    }
+    if (!upstream.ok && upstream.status !== 304) {
+      return informeErrorResponse(req, "unavailable", upstream.status >= 500 ? 502 : upstream.status, privacy);
+    }
     return forwardUpstreamResponse(
       upstream,
       "text/html; charset=utf-8",
@@ -48,10 +55,7 @@ export async function GET(req: Request, ctx: Ctx) {
     );
   } catch (err) {
     console.error("[informe]", err);
-    return Response.json(
-      { detail: "Report unavailable." },
-      { status: 502, headers: privacy },
-    );
+    return informeErrorResponse(req, "unavailable", 502, privacy);
   } finally {
     clearTimeout(timer);
   }

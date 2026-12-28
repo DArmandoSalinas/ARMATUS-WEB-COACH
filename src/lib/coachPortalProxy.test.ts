@@ -110,4 +110,25 @@ describe("shared report proxy", () => {
     assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow");
     assert.equal(await res.text(), "");
   });
+
+  it("renders a dark HTML page when the report link is invalid or expired", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ detail: "Report link is invalid or expired." }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+
+    const res = await getSharedReport(
+      new Request("https://www.armatus.space/informe/expired-token?lang=en"),
+      { params: Promise.resolve({ token: "expired-token" }) },
+    );
+    const html = await res.text();
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get("content-type") || "", /text\/html/);
+    assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow");
+    assert.match(html, /This report is no longer available/);
+    assert.match(html, /https:\/\/www.armatus.space/);
+    assert.doesNotMatch(html, /Report link is invalid or expired/);
+    assert.doesNotMatch(html, /"detail"/);
+  });
 });

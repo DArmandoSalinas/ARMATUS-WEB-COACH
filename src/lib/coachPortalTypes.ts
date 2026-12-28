@@ -220,11 +220,15 @@ export type PvaExercise = {
   prescribed_sets: number | null;
   prescribed_reps: string | null;
   prescribed_weight: number | null;
+  prescribed_set_weights?: number[] | null;
   prescribed_unit: string | null;
   actual_sets: number | null;
   actual_reps: number | null;
   actual_set_reps?: number[] | null;
   actual_weight: number | null;
+  actual_set_weights?: number[] | null;
+  actual_rir?: number | null;
+  actual_set_rir?: number[] | null;
   status: PvaExerciseStatus | string;
 };
 
