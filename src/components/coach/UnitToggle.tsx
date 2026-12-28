@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { readUnit, saveUnit, subscribeUnit, type WeightUnit } from "@/lib/weightUnit";
-import { isAuthPortalError } from "@/lib/coachPortalErrors";
+import { isAuthPortalError, portalErrorMessage } from "@/lib/coachPortalErrors";
 import { expireCoachSession } from "@/lib/coachPortalSession";
 import { useCoachPortalClient } from "./useCoachPortal";
 
@@ -21,7 +21,7 @@ export function UnitToggle() {
     saveUnit(next);
     // Also on the account, so another device opens in the same unit.
     client.activate({ weight_unit: next }).catch((err) => {
-      if (isAuthPortalError(err)) expireCoachSession();
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     });
   }
 

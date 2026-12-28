@@ -40,10 +40,21 @@ export function clearCoachFlash() {
   writeCoachFlash("");
 }
 
-/** Drop the JWT and any leftover toast so the next coach on this browser starts clean. */
-export function expireCoachSession() {
+/** Drop the JWT. Pass a flash to show it on the sign-in screen; omit it to keep an existing flash. */
+export function expireCoachSession(flash?: string) {
+  if (typeof flash === "string") writeCoachFlash(flash);
+  clearCoachToken();
+}
+
+export function signOutCoach() {
   clearCoachFlash();
   clearCoachToken();
+}
+
+function notifyCoachSession() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(COACH_SESSION_EVENT));
+  }
 }
 
 export function writeCoachFlash(message: string) {
@@ -54,16 +65,26 @@ export function writeCoachFlash(message: string) {
   } catch {
     /* private mode / quota */
   }
+  notifyCoachSession();
 }
 
-export function takeCoachFlash(): string | null {
+export function peekCoachFlash(): string | null {
   try {
-    const value = window.sessionStorage.getItem(COACH_FLASH_KEY)?.trim() || null;
-    window.sessionStorage.removeItem(COACH_FLASH_KEY);
-    return value;
+    return window.sessionStorage.getItem(COACH_FLASH_KEY)?.trim() || null;
   } catch {
     return null;
   }
+}
+
+export function takeCoachFlash(): string | null {
+  const value = peekCoachFlash();
+  try {
+    window.sessionStorage.removeItem(COACH_FLASH_KEY);
+  } catch {
+    /* private mode / quota */
+  }
+  if (value) notifyCoachSession();
+  return value;
 }
 
 export function subscribeCoachSession(onChange: () => void) {

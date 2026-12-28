@@ -25,7 +25,7 @@ export function DeleteAccount() {
       expireCoachSession();
     } catch (err) {
       setError(portalErrorMessage(locale, err));
-      if (isAuthPortalError(err)) expireCoachSession();
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
       setBusy(false);
     }
   }

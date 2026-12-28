@@ -73,11 +73,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   const expireIfNeeded = useCallback(
     (err: unknown) => {
       if (!isAuthPortalError(err)) return false;
-      expireCoachSession();
+      expireCoachSession(portalErrorMessage(locale, err));
       router.replace("/coach");
       return true;
     },
-    [router],
+    [locale, router],
   );
 
   const loadAthlete = useCallback(async (signal?: AbortSignal) => {

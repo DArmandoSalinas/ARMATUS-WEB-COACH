@@ -12,7 +12,10 @@ import {
 } from "@/lib/coachPortalErrors";
 import { asUnit, sharedUnit, suggestUnit } from "@/lib/weightUnit";
 import {
+  clearCoachFlash,
   expireCoachSession,
+  readCoachToken,
+  signOutCoach,
   takeCoachFlash,
   writeCoachToken,
 } from "@/lib/coachPortalSession";
@@ -26,6 +29,7 @@ import { DeleteAccount } from "./DeleteAccount";
 import { CoachToast } from "./CoachToast";
 import { UnitToggle } from "./UnitToggle";
 import {
+  useCoachFlash,
   useCoachPortalClient,
   useCoachSessionReady,
   useCoachToken,
@@ -73,12 +77,15 @@ function CoachDashboard({ token }: { token: string }) {
         if (!ticket.isCurrent() || isAbortPortalError(err)) return;
         setLoadFailed(true);
         setError(portalErrorMessage(locale, err));
-        if (isAuthPortalError(err)) expireCoachSession();
+        if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
       })
       .finally(() => {
         if (!ticket.isCurrent()) return;
-        const flash = takeCoachFlash();
-        if (flash) setToast(flash);
+        // A 401 already wrote the sign-in flash; do not consume it as a roster toast.
+        if (readCoachToken()) {
+          const flash = takeCoachFlash();
+          if (flash) setToast(flash);
+        }
         setReady(true);
       });
   }, [gate, loadRoster, locale]);
@@ -109,7 +116,7 @@ function CoachDashboard({ token }: { token: string }) {
       setToast(portalTx(locale, "nameSaved"));
     } catch (err) {
       setError(portalErrorMessage(locale, err));
-      if (isAuthPortalError(err)) expireCoachSession();
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
     }
@@ -129,7 +136,7 @@ function CoachDashboard({ token }: { token: string }) {
       setToast(portalTx(locale, "linkedOk"));
     } catch (err) {
       setError(portalErrorMessage(locale, err));
-      if (isAuthPortalError(err)) expireCoachSession();
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
     }
@@ -153,7 +160,6 @@ function CoachDashboard({ token }: { token: string }) {
         <button type="button" className="btn btn--soft coach-add" onClick={refreshRoster}>
           {portalTx(locale, "retry")}
         </button>
-        <DeleteAccount />
       </>
     );
   }
@@ -235,6 +241,7 @@ export function CoachPortalApp() {
   const locale = useLocale();
   const token = useCoachToken();
   const sessionReady = useCoachSessionReady();
+  const sessionNotice = useCoachFlash();
   const client = useCoachPortalClient();
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<unknown>(null);
@@ -262,6 +269,7 @@ export function CoachPortalApp() {
           .activate({ name })
           .catch(() => undefined);
       }
+      clearCoachFlash();
       writeCoachToken(result.access_token);
     } catch (err) {
       setAuthError(err);
@@ -281,7 +289,7 @@ export function CoachPortalApp() {
                 type="button"
                 className="btn btn--ghost coach-signout"
                 onClick={() => {
-                  expireCoachSession();
+                  signOutCoach();
                   setAuthError(null);
                 }}
               >
@@ -304,9 +312,16 @@ export function CoachPortalApp() {
             <CoachLanding />
             <CoachAuthForm
               busy={busy}
-              error={authError ? portalErrorMessage(locale, authError) : null}
+              error={
+                authError
+                  ? portalErrorMessage(locale, authError)
+                  : sessionNotice
+              }
               onSubmit={handleAuth}
-              onClearError={() => setAuthError(null)}
+              onClearError={() => {
+                setAuthError(null);
+                clearCoachFlash();
+              }}
             />
           </div>
         ) : (

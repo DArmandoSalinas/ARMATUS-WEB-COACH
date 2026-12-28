@@ -62,7 +62,9 @@ export function classifyPortalError(
   }
   if (status === 429) return "rate_limit";
   if (status === 409) return "already_linked";
-  if (status === 403) return "plan_consent";
+  if (status === 403) {
+    return path.includes("/assign-plan") ? "plan_consent" : "unavailable";
+  }
   if (status === 404 || status === 405) {
     if (path.includes("/link")) return "invalid_code";
     if (path.includes("/logs/") && path.includes("/note")) return "unavailable";

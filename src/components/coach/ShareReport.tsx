@@ -39,7 +39,7 @@ export function ShareReport({ athleteId, days }: { athleteId: number; days: Repo
     } catch (err) {
       if (seq !== shareSeq.current || requestedDays !== daysRef.current) return;
       setError(portalErrorMessage(locale, err));
-      if (isAuthPortalError(err)) expireCoachSession();
+      if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       if (seq === shareSeq.current) setBusy(false);
     }

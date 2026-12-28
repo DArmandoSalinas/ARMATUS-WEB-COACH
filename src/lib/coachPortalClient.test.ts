@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createCoachPortalClient } from "./coachPortalClient";
-import { CoachPortalError } from "./coachPortalErrors";
+import { classifyPortalError, CoachPortalError } from "./coachPortalErrors";
 import {
   buildWeeklyPlanPayload,
   buildWorkoutPayload,
@@ -87,6 +87,17 @@ describe("coach portal client", () => {
         },
       );
     }
+  });
+
+  it("maps a 403 on assign-plan to missing plan consent, not on roster loads", () => {
+    assert.equal(
+      classifyPortalError(403, "Plan not shared", "/api/coach-portal/athletes/44/assign-plan"),
+      "plan_consent",
+    );
+    assert.equal(
+      classifyPortalError(403, "Forbidden", "/api/coach-portal/me"),
+      "unavailable",
+    );
   });
 
   it("posts workout and weekly plan assignment payloads", async () => {
