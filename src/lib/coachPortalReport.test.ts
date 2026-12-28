@@ -6,6 +6,7 @@ import {
   displayPvaAdherence,
   formatActualLoad,
   formatActualReps,
+  formatPvaPlanLine,
   normalizePrescribedVsActual,
   reportHasCheckins,
   rosterHasCheckin,
@@ -21,7 +22,7 @@ describe("normalizePrescribedVsActual", () => {
     assert.equal(normalizePrescribedVsActual({ sessions: [] }), null);
   });
 
-  it("normalizes v1.2 sessions and older field names", () => {
+  it("normalizes current sessions and older field names", () => {
     const next = normalizePrescribedVsActual({
       adherence_pct: 66.7,
       prescribed_sessions: 3,
@@ -61,6 +62,41 @@ describe("normalizePrescribedVsActual", () => {
     assert.equal(next?.sessions[0]?.exercises[0]?.prescribed_unit, "kg");
     assert.deepEqual(next?.sessions[0]?.exercises[0]?.actual_set_reps, [6, 6, 6]);
   });
+
+  it("keeps per-set weights and RIR when the backend sends them", () => {
+    const next = normalizePrescribedVsActual({
+      prescribed_sessions: 1,
+      completed_sessions: 1,
+      sessions: [
+        {
+          date: "2026-12-18",
+          title: "Upper A",
+          status: "completed",
+          exercises: [
+            {
+              name: "Bench Press",
+              prescribed_sets: 4,
+              prescribed_reps: "8",
+              prescribed_weight: 80,
+              actual_sets: 4,
+              actual_set_reps: [8, 8, 8, 8],
+              actual_weight: 80,
+              actual_set_weights: [80, 80, 80, 77.5],
+              actual_set_rir: [2, 2, 1, 0],
+              status: "hit",
+            },
+          ],
+        },
+      ],
+    });
+    const exercise = next?.sessions[0]?.exercises[0];
+    assert.deepEqual(exercise?.actual_set_weights, [80, 80, 80, 77.5]);
+    assert.deepEqual(exercise?.actual_set_rir, [2, 2, 1, 0]);
+    assert.equal(
+      formatActualLoad(exercise!, "kg", "en"),
+      "4×8 @ 80/80/80/77.5 kg · RIR 2/2/1/0",
+    );
+  });
 });
 
 describe("actual reps formatting", () => {
@@ -83,6 +119,18 @@ describe("actual reps formatting", () => {
         prescribed_reps: "8",
       }),
       "3×8/8/7 @ 60 kg",
+    );
+  });
+
+  it("keeps a single top weight when per-set loads are absent", () => {
+    assert.equal(
+      formatActualLoad({
+        actual_sets: 3,
+        actual_reps: 24,
+        actual_weight: 80,
+        prescribed_reps: "8",
+      }),
+      "3×8 @ 80 kg",
     );
   });
 
@@ -126,6 +174,8 @@ describe("adherence and readiness display", () => {
     });
     assert.ok(pva);
     assert.equal(displayPvaAdherence(pva!), 50);
+    assert.equal(formatPvaPlanLine(pva!, "es"), "1 a medias de 1 planeado");
+    assert.equal(formatPvaPlanLine(pva!, "en"), "1 partly done of 1 planned");
   });
 
   it("treats zero check-ins as empty readiness", () => {

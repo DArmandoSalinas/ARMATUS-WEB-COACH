@@ -155,20 +155,32 @@ export function AssignComposer({
   initialMode?: Mode;
 }) {
   const locale = useLocale();
+  const unit = useUnit();
+  const workoutTemplates = templates ?? [];
+  const defaultWorkout = workoutTemplates[0] ?? null;
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(defaultWorkout?.title ?? "");
   const [notes, setNotes] = useState("");
   const [pickedDate, setDate] = useState<string | null>(null);
   const date = pickedDate ?? defaultDate ?? todayIsoDate();
-  const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>(
-    emptyWorkoutExercises(),
+  const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>(() =>
+    defaultWorkout ? exercisesFromTemplate(defaultWorkout, unit) : emptyWorkoutExercises(),
   );
   const [weekTitle, setWeekTitle] = useState("");
   const [weekNotes, setWeekNotes] = useState("");
-  const [days, setDays] = useState<WeekDayDraft[]>(emptyWeekDraft());
+  const [days, setDays] = useState<WeekDayDraft[]>(() =>
+    weekTemplate ? weekFromTemplate(weekTemplate, unit) : emptyWeekDraft(),
+  );
   const [hint, setHint] = useState<string | null>(null);
-  const [source, setSource] = useState<string>("blank");
-  const unit = useUnit();
+  const [source, setSource] = useState<string>(() =>
+    initialMode === "weekly_plan"
+      ? weekTemplate
+        ? "week"
+        : "blank"
+      : defaultWorkout
+        ? defaultWorkout.title
+        : "blank",
+  );
   const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
   if (typedIn !== unit) {
     // The coach switched units with loads already typed.
@@ -226,11 +238,15 @@ export function AssignComposer({
     }
     setHint(null);
     if (await onAssign(payload)) {
-      setTitle("");
       setNotes("");
       setDate(null);
-      setExercises(emptyWorkoutExercises());
-      setSource("blank");
+      if (defaultWorkout) {
+        pickTemplate(defaultWorkout);
+      } else {
+        setTitle("");
+        setExercises(emptyWorkoutExercises());
+        setSource("blank");
+      }
     }
   }
 
@@ -255,8 +271,13 @@ export function AssignComposer({
     if (sent) {
       setWeekTitle("");
       setWeekNotes("");
-      setDays(emptyWeekDraft());
-      setSource("blank");
+      if (weekTemplate) {
+        setDays(weekFromTemplate(weekTemplate, unit));
+        setSource("week");
+      } else {
+        setDays(emptyWeekDraft());
+        setSource("blank");
+      }
     }
   }
 
@@ -277,8 +298,14 @@ export function AssignComposer({
       className={`coach-chip${mode === value ? " is-on" : ""}`}
       onClick={() => {
         setMode(value);
-        setSource("blank");
         setHint(null);
+        if (value === "weekly_plan") {
+          pickCurrentWeek(Boolean(weekTemplate));
+        } else if (defaultWorkout) {
+          pickTemplate(defaultWorkout);
+        } else {
+          pickTemplate(null);
+        }
       }}
     >
       {label}

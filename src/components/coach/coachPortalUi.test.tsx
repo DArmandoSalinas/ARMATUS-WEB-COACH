@@ -6,6 +6,8 @@ import { AssignComposer } from "./AssignComposer";
 import { AddAthlete } from "./AddAthlete";
 import { SessionsView, SummaryView } from "./AthleteReportPanel";
 import { AthleteRoster, weekLine } from "./AthleteRoster";
+import { CoachAuthForm } from "./CoachAuthForm";
+import { CoachLanding } from "./CoachLanding";
 import { CoachNoteComposer } from "./CoachNoteComposer";
 import type { AthleteReport, LinkedAthlete } from "@/lib/coachPortalTypes";
 
@@ -134,7 +136,7 @@ function renderReport(data: AthleteReport): string {
 describe("athlete report tabs", () => {
   it("renders prescribed vs actual, human phase labels, and the note composer", () => {
     const html = renderReport(report);
-    assert.match(html, /Hizo 1 de 3 entrenos · 1 a medias · 1 sin hacer/);
+    assert.match(html, /Completó 1 de 3 entrenos · 1 a medias · 1 sin hacer/);
     assert.match(html, /50%/);
     assert.match(html, /Hinge day/);
     assert.match(html, /RDL/);
@@ -229,6 +231,66 @@ describe("athlete report tabs", () => {
     assert.doesNotMatch(html, /Borrar nota/);
   });
 
+  it("shows per-set weights and RIR when the session logged them", () => {
+    const html = renderReport({
+      ...report,
+      prescribed_vs_actual: {
+        adherence_pct: 100,
+        prescribed_sessions: 1,
+        completed_sessions: 1,
+        sessions: [
+          {
+            date: "2026-12-18",
+            title: "Torso A",
+            status: "completed",
+            log_id: 12,
+            exercises: [
+              {
+                name: "Press de banca",
+                prescribed_sets: 4,
+                prescribed_reps: "8",
+                prescribed_weight: 80,
+                actual_sets: 4,
+                actual_set_reps: [8, 8, 8, 8],
+                actual_weight: 80,
+                actual_set_weights: [80, 80, 80, 77.5],
+                actual_set_rir: [2, 2, 2, 1],
+                status: "hit",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    assert.match(html, /80\/80\/80\/77.5 kg/);
+    assert.match(html, /RIR 2\/2\/2\/1/);
+  });
+
+  it("reads a single partial session as partly done next to the 50% ring", () => {
+    const html = renderReport({
+      ...report,
+      prescribed_vs_actual: {
+        adherence_pct: 50,
+        prescribed_sessions: 1,
+        completed_sessions: 0,
+        partial_sessions: 1,
+        missed_sessions: 0,
+        sessions: [
+          {
+            date: "2026-12-22",
+            title: "Bench",
+            status: "partial",
+            exercises: [],
+          },
+        ],
+      },
+    });
+    assert.match(html, /50%/);
+    assert.match(html, /1 a medias de 1 planeado/);
+    assert.doesNotMatch(html, /Hizo 0 de 1/);
+    assert.doesNotMatch(html, /Completó 0 de 1/);
+  });
+
   it("stays quiet when prescribed_vs_actual is missing", () => {
     const html = renderReport({ ...report, prescribed_vs_actual: null, plan: { ...report.plan!, phase: "hypertrophy_accumulation" } });
     assert.doesNotMatch(html, /Lo planeado/);
@@ -319,6 +381,32 @@ describe("AddAthlete", () => {
     assert.match(html, /Perfil → Mi coach/);
     assert.match(html, /placeholder="K7M2PQ"/);
     assert.match(html, /wa\.me/);
+    assert.match(html, /<details[^>]*open/);
+    assert.match(html, /coach-send__message/);
+    assert.match(html, /Voy a llevar tu entrenamiento en ARMATUS/);
+  });
+});
+
+describe("coach landing", () => {
+  it("explains Coach Studio before the sign-in card", () => {
+    const html = renderToStaticMarkup(createElement(CoachLanding));
+    assert.match(html, /Más que otra hoja de cálculo/);
+    assert.match(html, /Planeado vs hecho/);
+    assert.match(html, /80\/80\/80\/77.5 kg/);
+    assert.match(html, /Código de 6 caracteres/);
+    assert.match(html, /Gratis para empezar/);
+  });
+
+  it("offers a forgot-password path on the sign-in card", () => {
+    const html = renderToStaticMarkup(
+      createElement(CoachAuthForm, {
+        busy: false,
+        error: null,
+        onSubmit: async () => undefined,
+      }),
+    );
+    assert.match(html, /Olvidaste tu contraseña/);
+    assert.match(html, /Entra a Coach Studio/);
   });
 });
 
@@ -337,6 +425,37 @@ describe("AssignComposer localization", () => {
     assert.match(html, /Descanso/);
     assert.doesNotMatch(html, />Monday</);
     assert.doesNotMatch(html, />Sunday</);
+  });
+
+  it("starts from the latest past session when one is available", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssignComposer, {
+        planAllowed: true,
+        busy: false,
+        onAssign: async () => undefined,
+        templates: [
+          {
+            title: "Torso A",
+            date: "2026-12-18",
+            exercises: [
+              {
+                name: "Press de banca",
+                sets: 4,
+                reps: "8",
+                weight_kg: 80,
+                last_weight_kg: 77.5,
+                last_reps: 8,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    assert.match(html, /Torso A/);
+    assert.match(html, /value="Torso A"/);
+    assert.match(html, /value="Press de banca"/);
+    assert.match(html, /Copia los ejercicios, series y repeticiones/);
+    assert.match(html, /placeholder="Press de banca"|placeholder="Torso A"/);
   });
 });
 

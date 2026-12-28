@@ -27,7 +27,7 @@ export function AddAthlete({
       <ol>
         <li>
           <p>{portalTx(locale, "addStep1")}</p>
-          <details>
+          <details open={first}>
             <summary>{portalTx(locale, "addMessage")}</summary>
             <SendLink value={message} message={message} multiline />
           </details>

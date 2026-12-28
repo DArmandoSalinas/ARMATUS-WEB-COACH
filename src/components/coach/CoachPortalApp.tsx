@@ -16,6 +16,7 @@ import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
 import { AddAthlete } from "./AddAthlete";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
+import { CoachLanding } from "./CoachLanding";
 import { DeleteAccount } from "./DeleteAccount";
 import { CoachToast } from "./CoachToast";
 import { UnitToggle } from "./UnitToggle";
@@ -270,12 +271,15 @@ export function CoachPortalApp() {
             <p>{portalTx(locale, "loading")}</p>
           </div>
         ) : !token ? (
-          <CoachAuthForm
-            busy={busy}
-            error={authError ? portalErrorMessage(locale, authError) : null}
-            onSubmit={handleAuth}
-            onClearError={() => setAuthError(null)}
-          />
+          <div className="coach-landing-shell">
+            <CoachLanding />
+            <CoachAuthForm
+              busy={busy}
+              error={authError ? portalErrorMessage(locale, authError) : null}
+              onSubmit={handleAuth}
+              onClearError={() => setAuthError(null)}
+            />
+          </div>
         ) : (
           <CoachDashboard key={token} token={token} />
         )}

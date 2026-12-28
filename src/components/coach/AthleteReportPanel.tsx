@@ -13,7 +13,8 @@ import {
   displayPvaAdherence,
   exerciseStatusCopyKey,
   formatActualLoad,
-  formatLoad,
+  formatPrescribedLoad,
+  formatPvaPlanLine,
   levelCopyKey,
   readinessLevel,
   normalizePrescribedVsActual,
@@ -157,13 +158,7 @@ function PvaSessionCard({
                         <td className="tabular-nums" data-label={portalTx(locale, "target")}>
                           {exercise.prescribed_sets == null && !exercise.prescribed_reps
                             ? "—"
-                            : formatLoad(
-                                exercise.prescribed_sets,
-                                exercise.prescribed_reps,
-                                exercise.prescribed_weight,
-                                unit,
-                                locale,
-                              )}
+                            : formatPrescribedLoad(exercise, unit, locale)}
                         </td>
                       ) : null}
                       <td className="tabular-nums" data-label={portalTx(locale, "logged")}>
@@ -207,24 +202,9 @@ function PvaSessionCard({
   );
 }
 
-/** "Did 3 of 5 planned workouts · 1 partly · 1 missed". */
+/** "Completed 3 of 5 workouts · 1 partly done · 1 not done". */
 function planLine(pva: PrescribedVsActual, locale: Locale): string {
-  const bits: Array<[number | undefined, "countPartial" | "countMissed" | "countPending"]> = [
-    [pva.partial_sessions, "countPartial"],
-    [pva.missed_sessions, "countMissed"],
-    [pva.pending_sessions, "countPending"],
-  ];
-  return [
-    // Nothing due yet: "0 of 0" would read like a failure.
-    ...(pva.prescribed_sessions > 0
-      ? [
-          portalTx(locale, "countDone")
-            .replace("{n}", String(pva.completed_sessions))
-            .replace("{m}", String(pva.prescribed_sessions)),
-        ]
-      : []),
-    ...bits.filter(([n]) => n).map(([n, key]) => portalTx(locale, key).replace("{n}", String(n))),
-  ].join(" · ");
+  return formatPvaPlanLine(pva, locale);
 }
 
 function WindowPicker({

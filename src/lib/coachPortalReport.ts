@@ -1,6 +1,6 @@
 import { portalTx } from "./coachPortalCopy";
 import type { Locale } from "./i18n";
-import { loadLabel, type WeightUnit } from "./weightUnit";
+import { formatNumber, loadLabel, toUnit, type WeightUnit } from "./weightUnit";
 import type {
   AthleteReport,
   UpcomingSession,
@@ -54,6 +54,23 @@ function asIntList(value: unknown): number[] | null {
   return nums.length ? nums : null;
 }
 
+function asNumberList(value: unknown): number[] | null {
+  if (typeof value === "number" && Number.isFinite(value)) return [value];
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const nums = value
+    .map((item) => asNumber(item))
+    .filter((item): item is number => item != null);
+  return nums.length ? nums : null;
+}
+
+function firstNumberList(...values: unknown[]): number[] | null {
+  for (const value of values) {
+    const list = asNumberList(value);
+    if (list) return list;
+  }
+  return null;
+}
+
 const EXERCISE_STATUSES: PvaExerciseStatus[] = [
   "hit",
   "exceeded",
@@ -86,11 +103,23 @@ export function normalizePvaExercise(raw: unknown): PvaExercise | null {
       asText(row.prescribed_reps) ??
       (typeof row.prescribed_reps === "number" ? String(row.prescribed_reps) : null),
     prescribed_weight: asNumber(row.prescribed_weight),
+    prescribed_set_weights: firstNumberList(
+      row.prescribed_set_weights,
+      row.prescribed_weights,
+      row.target_set_weights,
+    ),
     prescribed_unit: asText(row.prescribed_unit) ?? "kg",
     actual_sets: asInt(row.actual_sets),
     actual_reps: asInt(row.actual_reps),
     actual_set_reps: asIntList(row.actual_set_reps) ?? asIntList(row.set_reps),
     actual_weight: asNumber(row.actual_weight) ?? asNumber(row.actual_top_weight),
+    actual_set_weights: firstNumberList(
+      row.actual_set_weights,
+      row.actual_weights,
+      row.set_weights,
+    ),
+    actual_rir: asNumber(row.actual_rir) ?? asNumber(row.rir),
+    actual_set_rir: firstNumberList(row.actual_set_rir, row.set_rir, row.rir_per_set, row.rir),
     status: asStatus(row.status, EXERCISE_STATUSES, "skipped"),
   };
 }
@@ -128,7 +157,7 @@ export function normalizePvaSession(raw: unknown): PvaSession | null {
   };
 }
 
-/** Accept v1.2 payloads and older field names. Null/empty stays backwards compatible. */
+/** Accept current payloads and older field names. Null/empty stays backwards compatible. */
 export function normalizePrescribedVsActual(
   raw: unknown,
 ): PrescribedVsActual | null {
@@ -166,19 +195,58 @@ export function normalizePrescribedVsActual(
   };
 }
 
+function compactLoadNumber(value: number, unit: WeightUnit, locale: Locale): string {
+  return formatNumber(toUnit(value, unit), locale);
+}
+
+/** One load, or per-set loads when the athlete changed weight mid-exercise. */
+export function formatSetLoads(
+  weights: number[] | null | undefined,
+  fallback: number | null | undefined,
+  unit: WeightUnit = "kg",
+  locale: Locale = "en",
+): string | null {
+  const list = weights?.filter((n) => Number.isFinite(n)) ?? [];
+  if (list.length) {
+    const labels = list.map((value) => compactLoadNumber(value, unit, locale));
+    const unique = new Set(labels);
+    const body = unique.size === 1 ? labels[0] : labels.join("/");
+    return body + " " + unit;
+  }
+  if (fallback == null) return null;
+  return loadLabel(fallback, unit, locale);
+}
+
+export function formatRir(
+  exercise: Pick<PvaExercise, "actual_rir" | "actual_set_rir">,
+  locale: Locale = "en",
+): string | null {
+  const setRir = exercise.actual_set_rir?.filter((n) => Number.isFinite(n)) ?? [];
+  const label = portalTx(locale, "rirLabel");
+  if (setRir.length) {
+    const unique = new Set(setRir);
+    const body = unique.size === 1 ? String(setRir[0]) : setRir.join("/");
+    return label + " " + body;
+  }
+  if (exercise.actual_rir == null || !Number.isFinite(exercise.actual_rir)) return null;
+  return label + " " + String(exercise.actual_rir);
+}
+
 export function formatLoad(
   sets: number | null | undefined,
   reps: string | number | null | undefined,
   weight: number | null | undefined,
   unit: WeightUnit = "kg",
   locale: Locale = "en",
+  setWeights?: number[] | null,
 ): string {
   const setLabel = sets == null ? "—" : String(sets);
   const repLabel = reps == null || reps === "" ? "—" : String(reps);
   const base = `${setLabel}×${repLabel}`;
-  if (weight == null) return base;
+  const load = formatSetLoads(setWeights, weight, unit, locale);
+  if (!load) return base;
   // The API sends every load in kilograms, whatever the plan was written in.
-  return base + " @ " + loadLabel(weight, unit, locale);
+  return base + " @ " + load;
 }
 
 function compactRepNumber(value: number): string {
@@ -226,18 +294,80 @@ export function formatActualLoad(
     | "actual_reps"
     | "actual_set_reps"
     | "actual_weight"
+    | "actual_set_weights"
+    | "actual_rir"
+    | "actual_set_rir"
     | "prescribed_reps"
   >,
   unit: WeightUnit = "kg",
   locale: Locale = "en",
 ): string {
-  return formatLoad(
+  const load = formatLoad(
     exercise.actual_sets,
     formatActualReps(exercise),
     exercise.actual_weight,
     unit,
     locale,
+    exercise.actual_set_weights,
   );
+  const rir = formatRir(exercise, locale);
+  return rir ? load + " · " + rir : load;
+}
+
+export function formatPrescribedLoad(
+  exercise: Pick<
+    PvaExercise,
+    "prescribed_sets" | "prescribed_reps" | "prescribed_weight" | "prescribed_set_weights"
+  >,
+  unit: WeightUnit = "kg",
+  locale: Locale = "en",
+): string {
+  return formatLoad(
+    exercise.prescribed_sets,
+    exercise.prescribed_reps,
+    exercise.prescribed_weight,
+    unit,
+    locale,
+    exercise.prescribed_set_weights,
+  );
+}
+
+/** "1 partly done of 1 planned" reads with a 50% ring; "Did 0 of 1" does not. */
+export function formatPvaPlanLine(pva: PrescribedVsActual, locale: Locale): string {
+  const bits: Array<[number | undefined, "countPartial" | "countMissed" | "countPending"]> = [
+    [pva.partial_sessions, "countPartial"],
+    [pva.missed_sessions, "countMissed"],
+    [pva.pending_sessions, "countPending"],
+  ];
+  const partial = pva.partial_sessions ?? 0;
+  const missed = pva.missed_sessions ?? 0;
+  const pending = pva.pending_sessions ?? 0;
+  const onlyPartial =
+    pva.prescribed_sessions > 0 &&
+    pva.completed_sessions === 0 &&
+    partial > 0 &&
+    missed === 0 &&
+    pending === 0;
+
+  if (onlyPartial) {
+    if (partial === 1 && pva.prescribed_sessions === 1) {
+      return portalTx(locale, "countPartialOfOne");
+    }
+    return portalTx(locale, "countPartialOf")
+      .replace("{n}", String(partial))
+      .replace("{m}", String(pva.prescribed_sessions));
+  }
+
+  return [
+    ...(pva.prescribed_sessions > 0
+      ? [
+          portalTx(locale, "countDone")
+            .replace("{n}", String(pva.completed_sessions))
+            .replace("{m}", String(pva.prescribed_sessions)),
+        ]
+      : []),
+    ...bits.filter(([n]) => n).map(([n, key]) => portalTx(locale, key).replace("{n}", String(n))),
+  ].join(" · ");
 }
 
 /** Keep the adherence ring aligned with completed / partial / missed counts. */
