@@ -16,6 +16,8 @@ import {
 import {
   coachAthleteRouteGate,
   expireCoachSession,
+  signOutCoach,
+  takeCoachFlash,
   writeCoachFlash,
 } from "@/lib/coachPortalSession";
 import { createRequestGate } from "@/lib/coachPortalRequest";
@@ -30,12 +32,15 @@ import type {
 } from "@/lib/coachPortalTypes";
 import { asUnit, suggestUnit } from "@/lib/weightUnit";
 import { nextSessionDate } from "@/lib/coachPortalPlan";
-import { AssignComposer } from "./AssignComposer";
+import { formatDay } from "@/lib/coachPortalDates";
+import { draftsFromPlan, plannedStarts, scheduledOn, type PlannedStart } from "@/lib/coachStarts";
+import { AssignComposer, type ComposerStart } from "./AssignComposer";
 import { FocusCard } from "./AthleteInsight";
 import { SessionsView, SummaryView, UpcomingList } from "./AthleteReportPanel";
 import { StatusPill } from "./AthleteRoster";
+import { PlannedVsDone } from "./PlannedVsDone";
 import { ShareReport } from "./ShareReport";
-import { UnitToggle } from "./UnitToggle";
+import { UnitToggle, useUnit } from "./UnitToggle";
 import { CoachToast } from "./CoachToast";
 import {
   useCoachPortalClient,
@@ -43,7 +48,8 @@ import {
   useCoachToken,
 } from "./useCoachPortal";
 
-type Tab = "summary" | "sessions" | "assign";
+export type Tab = "summary" | "sessions" | "assign";
+type StartKind = PlannedStart["kind"];
 
 const TABS: Array<[Tab, "tabSummary" | "tabSessions" | "tabAssign"]> = [
   ["summary", "tabSummary"],
@@ -51,8 +57,17 @@ const TABS: Array<[Tab, "tabSummary" | "tabSessions" | "tabAssign"]> = [
   ["assign", "tabAssign"],
 ];
 
-function AthleteDetail({ athleteId }: { athleteId: number }) {
+function AthleteDetail({
+  athleteId,
+  firstTab,
+  firstStart,
+}: {
+  athleteId: number;
+  firstTab: Tab;
+  firstStart: StartKind | null;
+}) {
   const locale = useLocale();
+  const unit = useUnit();
   const router = useRouter();
   const client = useCoachPortalClient();
   const [athlete, setAthlete] = useState<LinkedAthlete | null>(null);
@@ -63,7 +78,9 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("summary");
+  const [tab, setTab] = useState<Tab>(firstTab);
+  /** Which planned workout the form opens with; `asked` remounts it on a new request. */
+  const [start, setStart] = useState<{ kind: StartKind | null; asked: number }>({ kind: firstStart, asked: 0 });
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const reportGate = useMemo(() => createRequestGate(), []);
   const loadedDays = useRef<ReportWindow>(30);
@@ -139,7 +156,10 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
           expireIfNeeded(err);
         })
         .finally(() => {
-          if (ticket.isCurrent()) setReady(true);
+          if (!ticket.isCurrent()) return;
+          const flash = takeCoachFlash();
+          if (flash) setToast(flash);
+          setReady(true);
         });
     }, 0);
     return () => {
@@ -285,6 +305,25 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     );
   }
 
+  const canAssign = athlete.consent.plan !== false;
+  const planned = plannedStarts(report);
+  const starts: ComposerStart[] = planned.map(({ kind, session }) => ({
+    key: "plan:" + kind,
+    label: session.title,
+    meta:
+      kind === "today"
+        ? portalTx(locale, "startToday")
+        : portalTx(locale, "startMissed") + " " + formatDay(session.date, locale),
+    title: session.title,
+    exercises: draftsFromPlan(session, unit),
+  }));
+
+  function openAssign(kind: StartKind | null) {
+    setStart((prev) => ({ kind, asked: prev.asked + 1 }));
+    setTab("assign");
+    window.scrollTo({ top: 0 });
+  }
+
   return (
     <>
       <header className="coach-hero coach-hero--athlete">
@@ -349,7 +388,20 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       <div id="tab-panel" role="tabpanel" aria-labelledby={"tab-" + tab} className="coach-view">
         {report && tab === "summary" ? (
           <>
-            <FocusCard report={report} onAction={setTab} />
+            <FocusCard
+              report={report}
+              planned={planned}
+              canAssign={canAssign}
+              onAction={(next, kind) => (next === "assign" && kind ? openAssign(kind) : setTab(next))}
+            />
+            <PlannedVsDone
+              report={report}
+              onSaveNote={handleSaveNote}
+              onReschedule={
+                canAssign && planned.some((row) => row.kind === "missed") ? () => openAssign("missed") : null
+              }
+              onAll={() => setTab("sessions")}
+            />
             <SummaryView report={report} days={days} loading={reportLoading} onDays={handleDays}>
             <section className="coach-unlink">
               <h3>{portalTx(locale, "manage")}</h3>
@@ -404,7 +456,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
         {/* Stays mounted so a half-written workout survives a look at the summary. */}
         <div hidden={tab !== "assign"} className="coach-view">
           <AssignComposer
-            planAllowed={athlete.consent.plan !== false}
+            key={start.asked}
+            starts={starts}
+            startWith={start.kind ? "plan:" + start.kind : null}
+            scheduledTitle={(date) => scheduledOn(report, date)}
+            planAllowed={canAssign}
             busy={busy}
             onAssign={handleAssign}
             templates={report?.session_templates}
@@ -420,7 +476,15 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   );
 }
 
-export function CoachAthletePage({ athleteId }: { athleteId: string }) {
+export function CoachAthletePage({
+  athleteId,
+  tab = "summary",
+  start = null,
+}: {
+  athleteId: string;
+  tab?: Tab;
+  start?: StartKind | null;
+}) {
   const locale = useLocale();
   const router = useRouter();
   const token = useCoachToken();
@@ -442,18 +506,23 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
     <main className="relative z-10 flex min-h-dvh flex-col">
       <SiteTopbar
         portal
+        lead={
+          <Link href="/coach" className="btn btn--ghost coach-signout">
+            ← {portalTx(locale, "backRoster")}
+          </Link>
+        }
         end={
           <>
-            <Link href="/coach" className="btn btn--ghost coach-signout">
-              ← {portalTx(locale, "backRoster")}
-            </Link>
+            <button type="button" className="btn btn--ghost coach-signout" onClick={signOutCoach}>
+              {portalTx(locale, "signOut")}
+            </button>
             <UnitToggle />
           </>
         }
       />
       <div className="coach-shell">
         {gate === "allow" && token ? (
-          <AthleteDetail key={`${token}:${id}`} athleteId={id} />
+          <AthleteDetail key={`${token}:${id}`} athleteId={id} firstTab={tab} firstStart={start} />
         ) : (
           <div className="coach-boot">
             <div className="loading-core" />

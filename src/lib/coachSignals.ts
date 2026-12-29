@@ -70,7 +70,8 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
       const day = str(p.date) ? " (" + formatDay(str(p.date), locale) + ")" : "";
       return say(
         n > 1
-          ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days")
+          ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days") +
+              (str(p.title) && day ? t(", el último ", ", latest ") + str(p.title) + day : "")
           : t("Faltó a ", "Missed ") + (str(p.title) || t("un entreno", "a workout")) + day,
         t("Pregunta qué pasó y muévela de día si hace falta.", "Ask what happened and move it if needed."),
         "sessions",

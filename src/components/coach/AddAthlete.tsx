@@ -24,6 +24,7 @@ export function AddAthlete({
   return (
     <section className="coach-block coach-add-athlete" aria-labelledby="add-athlete-title">
       <h2 id="add-athlete-title">{portalTx(locale, first ? "addFirst" : "addAthlete")}</h2>
+      {first ? <p className="coach-help coach-add-athlete__needs">{portalTx(locale, "addNeeds")}</p> : null}
       <ol>
         <li>
           <p>{portalTx(locale, "addStep1")}</p>

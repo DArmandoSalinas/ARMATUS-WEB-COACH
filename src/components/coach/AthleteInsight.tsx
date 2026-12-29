@@ -4,6 +4,8 @@ import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
 import { signalViews } from "@/lib/coachSignals";
+import { formatPrescribedLoad } from "@/lib/coachPortalReport";
+import type { PlannedStart } from "@/lib/coachStarts";
 import { formatNumber, loadLabel, nextToUnit } from "@/lib/weightUnit";
 import type { AthleteReport, LiftTrend, WeekRhythm } from "@/lib/coachPortalTypes";
 import { useUnit } from "./UnitToggle";
@@ -11,35 +13,69 @@ import { useUnit } from "./UnitToggle";
 /** The few things to act on, before any numbers. */
 export function FocusCard({
   report,
+  planned,
+  canAssign,
   onAction,
 }: {
   report: AthleteReport;
-  onAction: (action: "assign" | "sessions") => void;
+  /** Today's workout and the last missed one, when the report has them. */
+  planned: PlannedStart[];
+  canAssign: boolean;
+  onAction: (action: "assign" | "sessions", start?: PlannedStart["kind"]) => void;
 }) {
   const locale = useLocale();
-  const views = signalViews(report.signals, locale, useUnit());
+  const unit = useUnit();
+  const views = signalViews(report.signals, locale, unit);
   if (!views.length) return null;
+  const today = planned.find((row) => row.kind === "today");
+  const missed = planned.find((row) => row.kind === "missed");
+  const buttonOf = (view: (typeof views)[number]) => {
+    if (view.code === "low_readiness" && today) return { label: "actLighten", go: "assign", start: "today" } as const;
+    if (view.code === "missed_sessions" && missed) return { label: "actReschedule", go: "assign", start: "missed" } as const;
+    if (view.code === "needs_note") return { label: "actNote", go: "sessions" } as const;
+    if (view.action === "assign") return { label: view.code === "stalled_lift" ? "actAdjust" : "actSend", go: "assign" } as const;
+    if (view.action === "sessions") return { label: "goSessions", go: "sessions" } as const;
+    return null;
+  };
   return (
     <section className="coach-block coach-focus" aria-labelledby="coach-focus-title">
-      <h2 id="coach-focus-title">{portalTx(locale, "focusTitle")}</h2>
+      <h2 id="coach-focus-title">{portalTx(locale, "nextDecision")}</h2>
       <ul>
-        {views.map((view) => (
-          <li key={view.code} className={`coach-focus__item coach-focus__item--${view.tone}`}>
-            <div>
-              <strong>{view.text}</strong>
-              <p>{view.next}</p>
-            </div>
-            {view.action ? (
-              <button
-                type="button"
-                className="btn btn--soft"
-                onClick={() => view.action && onAction(view.action)}
-              >
-                {portalTx(locale, view.action === "assign" ? "goAssign" : "goSessions")}
-              </button>
-            ) : null}
-          </li>
-        ))}
+        {views.map((view, index) => {
+          const button = buttonOf(view);
+          return (
+            <li
+              key={view.code}
+              className={`coach-focus__item coach-focus__item--${view.tone}${index === 0 ? " is-first" : ""}`}
+            >
+              <div>
+                <strong>{view.text}</strong>
+                <p>{view.next}</p>
+                {view.code === "low_readiness" && today ? (
+                  <p className="coach-focus__plan tabular-nums">
+                    <b>
+                      {portalTx(locale, "alsoToday")}: {today.session.title}
+                    </b>
+                    {today.session.exercises.map((ex) => (
+                      <span key={ex.name}>
+                        {ex.name} {formatPrescribedLoad(ex, unit, locale)}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
+              {button && (button.go !== "assign" || canAssign) ? (
+                <button
+                  type="button"
+                  className={"btn " + (index === 0 ? "btn--primary" : "btn--soft")}
+                  onClick={() => onAction(button.go, "start" in button ? button.start : undefined)}
+                >
+                  {portalTx(locale, button.label)}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

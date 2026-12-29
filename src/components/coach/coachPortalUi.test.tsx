@@ -9,6 +9,7 @@ import { AthleteRoster, weekLine } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
 import { CoachLanding } from "./CoachLanding";
 import { CoachNoteComposer } from "./CoachNoteComposer";
+import { FirstSteps } from "./FirstSteps";
 import type { AthleteReport, LinkedAthlete } from "@/lib/coachPortalTypes";
 
 const report: AthleteReport = {
@@ -454,9 +455,24 @@ describe("coach landing", () => {
     const html = renderToStaticMarkup(createElement(CoachLanding));
     assert.match(html, /Más que otra hoja de cálculo/);
     assert.match(html, /Planeado vs hecho/);
-    assert.match(html, /80\/80\/80\/77.5 kg/);
+    assert.match(html, /Quién entrenó, quién no y qué sigue/);
+    assert.match(html, /1 rep menos/);
+    assert.match(html, /Ejemplo/);
+    assert.match(html, /Crear cuenta gratis/);
     assert.match(html, /Código de 6 caracteres/);
     assert.match(html, /Gratis para empezar/);
+  });
+
+  it("walks a new coach from no athletes to the first result", () => {
+    const athlete = (signals: LinkedAthlete["signals"], last: LinkedAthlete["last_workout"]) =>
+      ({ athlete_id: 7, name: "Ana", signals, last_workout: last }) as unknown as LinkedAthlete;
+    const now = (row: LinkedAthlete | null) =>
+      renderToStaticMarkup(createElement(FirstSteps, { athlete: row }));
+    assert.match(now(null), /is-now[^>]*aria-current="step"[\s\S]*Agrega a tu atleta/);
+    assert.match(now(athlete([{ code: "nothing_planned", tone: "todo" }], null)), /coach\/7\?tab=assign/);
+    assert.match(now(athlete([], null)), /Aparece solo cuando registre/);
+    const done = { date: "2026-12-29", muscle_groups: "", duration: 1, total_volume_kg: 1 };
+    assert.match(now(athlete([], done)), /Ver resultado/);
   });
 
   it("offers a forgot-password path on the sign-in card", () => {

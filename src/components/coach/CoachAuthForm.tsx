@@ -13,14 +13,17 @@ export function CoachAuthForm({
   error,
   onSubmit,
   onClearError,
+  startMode = "signin",
 }: {
+  /** The landing buttons remount the form in the mode they name. */
+  startMode?: Mode;
   busy: boolean;
   error: string | null;
   onSubmit: (mode: Mode, email: string, password: string, name: string) => Promise<void>;
   onClearError?: () => void;
 }) {
   const locale = useLocale();
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(startMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,7 +65,7 @@ export function CoachAuthForm({
   const shownError = localError ? portalTx(locale, localError) : error;
 
   return (
-    <section className="coach-auth panel">
+    <section className="coach-auth panel" id="coach-auth">
       <p className="field-kicker">{portalTx(locale, "portal")}</p>
       <h2 className="coach-auth__title">{portalTx(locale, "portalTitle")}</h2>
       <p className="coach-auth__lead">{portalTx(locale, "portalLead")}</p>

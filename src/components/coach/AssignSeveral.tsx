@@ -1,0 +1,671 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useLocale } from "@/components/LocaleToggle";
+import { SiteTopbar } from "@/components/SiteTopbar";
+import { portalTx } from "@/lib/coachPortalCopy";
+import { formatDay } from "@/lib/coachPortalDates";
+import { isAbortPortalError, isAuthPortalError, portalErrorMessage } from "@/lib/coachPortalErrors";
+import {
+  buildWorkoutPayload,
+  convertDrafts,
+  emptyWorkoutExercises,
+  exercisesFromTemplate,
+  todayIsoDate,
+  workoutPayloadReady,
+} from "@/lib/coachPortalPlan";
+import { matchesSearch } from "@/lib/coachRoster";
+import { expireCoachSession, signOutCoach } from "@/lib/coachPortalSession";
+import { byPriority, signalView, signalViews } from "@/lib/coachSignals";
+import { scheduledOn, suggestLoad } from "@/lib/coachStarts";
+import type { AthleteReport, LinkedAthlete, WorkoutExerciseDraft } from "@/lib/coachPortalTypes";
+import { readSaved, saveWorkout, serverSaved, subscribeSaved } from "@/lib/savedWorkouts";
+import { asUnit, loadLabel, sharedUnit, suggestUnit, type WeightUnit } from "@/lib/weightUnit";
+import { DateField, ExerciseRows } from "./AssignComposer";
+import { UnitToggle, useUnit } from "./UnitToggle";
+import { useCoachPortalClient, useCoachSessionReady, useCoachToken } from "./useCoachPortal";
+
+/** Reports asked for at the same time while the weights are looked up. */
+const PARALLEL = 4;
+
+type Result = { state: "waiting" | "sending" | "sent" | "done" | "failed"; message?: string };
+type Line = {
+  athlete: LinkedAthlete;
+  report: AthleteReport | null;
+  /** One draft per exercise, in the order of the workout. */
+  rows: WorkoutExerciseDraft[];
+};
+
+function tomorrow(): string {
+  const now = new Date();
+  return todayIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+}
+
+function Several({ ids }: { ids: number[] }) {
+  const locale = useLocale();
+  const router = useRouter();
+  const unit = useUnit();
+  const client = useCoachPortalClient();
+  const saved = useSyncExternalStore(subscribeSaved, readSaved, serverSaved);
+  const reports = useRef(new Map<number, AthleteReport>());
+  const sendLock = useRef(false);
+
+  const [athletes, setAthletes] = useState<LinkedAthlete[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(ids));
+  const [query, setQuery] = useState("");
+  const [sourceId, setSourceId] = useState<number | null>(null);
+  const [sourceReport, setSourceReport] = useState<AthleteReport | null>(null);
+  const [source, setSource] = useState("blank");
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(tomorrow);
+  const [notes, setNotes] = useState("");
+  const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>(emptyWorkoutExercises);
+  const [hint, setHint] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [lines, setLines] = useState<Line[] | null>(null);
+  const [results, setResults] = useState<Record<number, Result>>({});
+  const [sending, setSending] = useState(false);
+  const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
+
+  if (typedIn !== unit) {
+    // The coach switched units with loads already on screen.
+    setTypedIn(unit);
+    setLines(lines && lines.map((line) => ({ ...line, rows: convertDrafts(line.rows, typedIn, unit) })));
+  }
+
+  const leaveIfSignedOut = useCallback(
+    (err: unknown) => {
+      if (!isAuthPortalError(err)) return false;
+      expireCoachSession(portalErrorMessage(locale, err));
+      router.replace("/coach");
+      return true;
+    },
+    [locale, router],
+  );
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    client
+      .listAthletes(ctrl.signal)
+      .then((list) => {
+        const rows = byPriority(list.athletes);
+        const allowed = new Set(rows.filter((row) => row.consent.plan !== false).map((row) => row.athlete_id));
+        setAthletes(rows);
+        setPicked((prev) => new Set([...prev].filter((id) => allowed.has(id))));
+        // Someone with past workouts to copy: a chosen athlete first.
+        const has = (row: LinkedAthlete) => row.consent.logs && Boolean(row.last_workout);
+        const from = rows.find((row) => ids.includes(row.athlete_id) && has(row)) ?? rows.find(has);
+        setSourceId(from?.athlete_id ?? null);
+        suggestUnit(asUnit(sharedUnit(rows)));
+      })
+      .catch((err) => {
+        if (isAbortPortalError(err)) return;
+        if (!leaveIfSignedOut(err)) setError(portalErrorMessage(locale, err));
+      });
+    return () => ctrl.abort();
+  }, [attempt, client, ids, leaveIfSignedOut, locale]);
+
+  const reportOf = useCallback(
+    async (id: number, signal?: AbortSignal) => {
+      const known = reports.current.get(id);
+      if (known) return known;
+      const next = await client.report(id, 30, signal);
+      reports.current.set(id, next);
+      return next;
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    if (sourceId == null) return;
+    const ctrl = new AbortController();
+    reportOf(sourceId, ctrl.signal)
+      .then((next) => {
+        if (!ctrl.signal.aborted) setSourceReport(next);
+      })
+      .catch((err) => {
+        if (!isAbortPortalError(err)) leaveIfSignedOut(err);
+      });
+    return () => ctrl.abort();
+  }, [leaveIfSignedOut, reportOf, sourceId]);
+
+  if (!athletes) {
+    return error ? (
+      <>
+        <div className="alert-error" role="alert">{error}</div>
+        <button
+          type="button"
+          className="btn btn--soft coach-add"
+          onClick={() => {
+            setError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {portalTx(locale, "retry")}
+        </button>
+      </>
+    ) : (
+      <div className="coach-boot">
+        <div className="loading-core" />
+        <p>{portalTx(locale, "loading")}</p>
+      </div>
+    );
+  }
+
+  const canPick = (row: LinkedAthlete) => row.consent.plan !== false;
+  const nameOf = (row: LinkedAthlete) =>
+    row.name?.trim() || portalTx(locale, "unnamedAthlete") + " " + row.athlete_id;
+  const shown = athletes.filter((row) => matchesSearch(row, query));
+  const pickable = shown.filter(canPick);
+  const allShown = pickable.length > 0 && pickable.every((row) => picked.has(row.athlete_id));
+  const chosen = athletes.filter((row) => picked.has(row.athlete_id));
+  const withHistory = athletes.filter((row) => row.consent.logs && row.last_workout);
+
+  function use(key: string, name: string, rows: WorkoutExerciseDraft[]) {
+    setSource(key);
+    setTitle(name);
+    // Loads are per athlete, so none is carried over from whoever did it first.
+    setExercises(rows.map(({ name: ex, sets, reps }) => ({ name: ex, sets, reps, weight: "" })));
+    setHint(null);
+    setJustSaved(false);
+  }
+
+  function save() {
+    const id = saveWorkout(title, exercises);
+    setJustSaved(id != null);
+    setHint(id == null ? portalTx(locale, "saveNeeds") : null);
+    if (id != null) setSource("saved:" + id);
+  }
+
+  async function toReview() {
+    if (checking) return;
+    const draft = buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises });
+    if (!workoutPayloadReady(draft)) return setHint(portalTx(locale, "needExercises"));
+    if (!date || date < todayIsoDate()) return setHint(portalTx(locale, "pastDate"));
+    if (!chosen.length) return setHint(portalTx(locale, "selectedNone"));
+    setHint(null);
+    setChecking(true);
+    const found = new Map<number, AthleteReport | null>();
+    const queue = [...chosen];
+    let signedOut = false;
+    await Promise.all(
+      Array.from({ length: PARALLEL }, async () => {
+        for (let next = queue.shift(); next && !signedOut; next = queue.shift()) {
+          try {
+            found.set(next.athlete_id, await reportOf(next.athlete_id));
+          } catch (err) {
+            // Without history the coach can still type the weights.
+            found.set(next.athlete_id, null);
+            if (leaveIfSignedOut(err)) signedOut = true;
+          }
+        }
+      }),
+    );
+    setChecking(false);
+    if (signedOut) return;
+    const rows = exercises.filter((ex) => ex.name.trim());
+    setLines(
+      chosen.map((athlete) => {
+        const report = found.get(athlete.athlete_id) ?? null;
+        return {
+          athlete,
+          report,
+          rows: rows.map((ex) => {
+            const own = suggestLoad(report, ex.name, unit);
+            return { ...ex, weight: own?.weight ?? "", last: own?.last };
+          }),
+        };
+      }),
+    );
+    setResults({});
+    window.scrollTo({ top: 0 });
+  }
+
+  function setWeight(athleteId: number, index: number, weight: string) {
+    setLines(
+      (prev) =>
+        prev?.map((line) =>
+          line.athlete.athlete_id === athleteId
+            ? { ...line, rows: line.rows.map((row, i) => (i === index ? { ...row, weight } : row)) }
+            : line,
+        ) ?? null,
+    );
+  }
+
+  /** The API assigns to one athlete per call, so this goes one by one and keeps each answer. */
+  async function send(targets: Line[]) {
+    if (sendLock.current) return;
+    sendLock.current = true;
+    setSending(true);
+    const mark = (id: number, result: Result) => setResults((prev) => ({ ...prev, [id]: result }));
+    for (const line of targets) mark(line.athlete.athlete_id, { state: "waiting" });
+    for (const line of targets) {
+      const id = line.athlete.athlete_id;
+      mark(id, { state: "sending" });
+      try {
+        const sent = await client.assignPlan(
+          id,
+          buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises: line.rows }),
+        );
+        mark(id, { state: sent.already_done ? "done" : "sent" });
+      } catch (err) {
+        mark(id, { state: "failed", message: portalErrorMessage(locale, err) });
+        if (leaveIfSignedOut(err)) break;
+      }
+    }
+    sendLock.current = false;
+    setSending(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  if (lines) {
+    const states = lines.map((line) => results[line.athlete.athlete_id]?.state);
+    const ok = states.filter((state) => state === "sent" || state === "done").length;
+    const failed = lines.filter((line) => results[line.athlete.athlete_id]?.state === "failed");
+    const started = states.some(Boolean);
+    const finished = started && !sending;
+    const shownTitle = buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises }).title;
+    const count = (key: "sentAll" | "sentSome" | "sendingCount", n: number) =>
+      portalTx(locale, key).replace("{n}", String(n)).replace("{m}", String(lines.length));
+    return (
+      <>
+        <header className="coach-hero" aria-live="polite">
+          <h1>
+            {!finished
+              ? portalTx(locale, "reviewTitle")
+              : failed.length
+                ? count("sentSome", ok)
+                : ok === 1
+                  ? portalTx(locale, "sentAllOne")
+                  : count("sentAll", ok)}
+          </h1>
+          <p>
+            <strong className="several-what">
+              {shownTitle} · {formatDay(date, locale)}
+            </strong>
+          </p>
+          <p>{portalTx(locale, !finished ? "reviewLead" : failed.length ? "sentSomeHelp" : "sentHelp")}</p>
+        </header>
+
+        <ul className="several-review">
+          {lines.map((line) => {
+            const { athlete, report } = line;
+            const id = athlete.athlete_id;
+            const result = results[id];
+            const unknown = line.rows.filter((row) => !row.last).length;
+            const busy = scheduledOn(report, date);
+            const care = (athlete.signals ?? [])
+              .filter((signal) => signal.code === "low_readiness" || signal.code === "injury")
+              .map((signal) => signalView(signal, locale, unit)?.text);
+            const flags = [
+              ...care,
+              busy ? portalTx(locale, "reviewBusyDay").replace("{title}", busy) : null,
+              !report
+                ? portalTx(locale, "reviewFailed")
+                : unknown
+                  ? portalTx(locale, "reviewNoLift")
+                      .replace("{n}", String(unknown))
+                      .replace("{m}", String(line.rows.length))
+                  : null,
+            ].filter(Boolean);
+            return (
+              <li key={id} className={result ? "is-" + result.state : undefined}>
+                <div className="several-review__who">
+                  <strong>{nameOf(athlete)}</strong>
+                  {flags.map((flag) => (
+                    <p key={flag}>{flag}</p>
+                  ))}
+                  {result?.state === "failed" ? <p className="several-review__error">{result.message}</p> : null}
+                </div>
+                <div className="several-review__loads">
+                  {line.rows.map((row, i) => (
+                    <label key={i} className="several-load">
+                      <span className="several-load__name">{row.name}</span>
+                      <span className="several-load__box">
+                        <input
+                          inputMode="decimal"
+                          maxLength={7}
+                          value={row.weight ?? ""}
+                          placeholder="—"
+                          disabled={started}
+                          aria-label={`${nameOf(athlete)}, ${row.name}, ${portalTx(locale, "weight")} (${unit})`}
+                          onChange={(e) => setWeight(id, i, e.target.value.replace(/[^\d.,]/g, ""))}
+                        />
+                        <small className="tabular-nums">
+                          {unit} · {row.sets}×{row.reps}
+                        </small>
+                      </span>
+                      <small className="several-load__last tabular-nums">
+                        {row.last
+                          ? `${portalTx(locale, "lastTime")}: ${loadLabel(row.last.weight_kg, unit, locale)} × ${row.last.reps}`
+                          : "\u00a0"}
+                      </small>
+                    </label>
+                  ))}
+                </div>
+                {result ? (
+                  <span className={"several-review__state is-" + result.state}>
+                    {result.state === "sent"
+                      ? portalTx(locale, "sentState")
+                      : result.state === "done"
+                        ? portalTx(locale, "sentAlready")
+                        : result.state === "failed"
+                          ? portalTx(locale, "failedState")
+                          : result.state === "sending"
+                            ? portalTx(locale, "sending")
+                            : "…"}
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="several-bar">
+          {finished ? (
+            <>
+              {failed.length ? (
+                <button type="button" className="btn btn--primary" onClick={() => send(failed)}>
+                  {portalTx(locale, "retryFailed").replace("{n}", String(failed.length))}
+                </button>
+              ) : (
+                <Link href="/coach" className="btn btn--primary">
+                  {portalTx(locale, "backRoster")}
+                </Link>
+              )}
+              <button
+                type="button"
+                className="btn btn--soft"
+                onClick={() => {
+                  // Reports now include what was just sent.
+                  reports.current.clear();
+                  setLines(null);
+                  setResults({});
+                  setPicked(new Set());
+                }}
+              >
+                {portalTx(locale, "assignAnother")}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn--primary" disabled={sending} onClick={() => send(lines)}>
+                {sending
+                  ? count("sendingCount", Math.min(ok + failed.length + 1, lines.length))
+                  : lines.length === 1
+                    ? portalTx(locale, "sendToOne")
+                    : portalTx(locale, "sendToMany").replace("{n}", String(lines.length))}
+              </button>
+              <button type="button" className="btn btn--soft" disabled={sending} onClick={() => setLines(null)}>
+                {portalTx(locale, "back")}
+              </button>
+            </>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  const option = (key: string, label: string, meta: string, rows: WorkoutExerciseDraft[], name = label) => (
+    <button
+      key={key}
+      type="button"
+      className={"coach-start__opt" + (source === key ? " is-on" : "")}
+      aria-pressed={source === key}
+      onClick={() => use(key, name, rows)}
+    >
+      <strong>{label}</strong>
+      {meta ? <span>{meta}</span> : null}
+    </button>
+  );
+  const templates = sourceReport?.session_templates ?? [];
+
+  return (
+    <>
+      <header className="coach-hero">
+        <h1>{portalTx(locale, "severalTitle")}</h1>
+        <p>{portalTx(locale, "severalLead")}</p>
+      </header>
+
+      <div className="several">
+        <section className="coach-assign several__workout" aria-labelledby="several-workout">
+          <h2 id="several-workout">{portalTx(locale, "severalWorkout")}</h2>
+
+          {saved.length ? (
+            <div className="coach-start" role="group" aria-label={portalTx(locale, "savedGroup")}>
+              <p className="coach-start__label">{portalTx(locale, "savedGroup")}</p>
+              <div className="coach-start__row">
+                {saved.map((row) =>
+                  option(
+                    "saved:" + row.id,
+                    row.title,
+                    row.exercises.length + " " + portalTx(locale, "exercise").toLowerCase() + (row.exercises.length === 1 ? "" : "s"),
+                    row.exercises.map((ex) => ({ ...ex, weight: "" })),
+                  ),
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="coach-start">
+            <div className="several__from">
+              <label htmlFor="several-from" className="coach-start__label">
+                {portalTx(locale, "severalFrom")}
+              </label>
+              <select
+                id="several-from"
+                value={sourceId ?? ""}
+                onChange={(e) => {
+                  setSourceReport(null);
+                  setSourceId(Number(e.target.value) || null);
+                }}
+              >
+                {withHistory.map((row) => (
+                  <option key={row.athlete_id} value={row.athlete_id}>
+                    {nameOf(row)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="coach-start__row">
+              {templates.map((row) =>
+                option(
+                  "past:" + sourceId + ":" + row.title,
+                  row.title,
+                  formatDay(row.date, locale),
+                  exercisesFromTemplate(row, unit),
+                ),
+              )}
+              {option("blank", portalTx(locale, "startBlank"), "", emptyWorkoutExercises(), "")}
+            </div>
+            {sourceReport && !templates.length ? (
+              <p className="coach-help">{portalTx(locale, "severalNoHistory")}</p>
+            ) : null}
+          </div>
+
+          <div className="coach-assign__form">
+            <div className="coach-form-row several__basics">
+              <label className="coach-field">
+                <span>{portalTx(locale, "workoutTitle")}</span>
+                <input
+                  value={title}
+                  maxLength={120}
+                  placeholder={portalTx(locale, "titlePh")}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setJustSaved(false);
+                  }}
+                />
+              </label>
+              <DateField value={date} onChange={setDate} />
+            </div>
+            <ExerciseRows
+              rows={exercises}
+              unit={unit}
+              keepOne
+              withWeight={false}
+              onChange={(rows) => {
+                setExercises(rows);
+                setJustSaved(false);
+              }}
+            />
+            <label className="coach-field">
+              <span>{portalTx(locale, "assignmentNote")}</span>
+              <textarea
+                rows={2}
+                maxLength={4000}
+                value={notes}
+                placeholder={portalTx(locale, "notesPh")}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+            <div className="several__save">
+              <button type="button" className="btn btn--soft" onClick={save}>
+                {portalTx(locale, "saveWorkout")}
+              </button>
+              <p className="coach-help" role="status">
+                {justSaved ? portalTx(locale, "savedWorkout") : ""}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="coach-assign several__who" aria-labelledby="several-who">
+          <div className="several__who-head">
+            <h2 id="several-who">
+              {portalTx(locale, "severalWho")} <span className="tabular-nums">{chosen.length || ""}</span>
+            </h2>
+            <button
+              type="button"
+              className="coach-link-btn"
+              onClick={() =>
+                setPicked((prev) => {
+                  const next = new Set(prev);
+                  for (const row of pickable) {
+                    if (allShown) next.delete(row.athlete_id);
+                    else next.add(row.athlete_id);
+                  }
+                  return next;
+                })
+              }
+            >
+              {portalTx(locale, allShown ? "selectNone" : "selectAll")}
+            </button>
+          </div>
+          <label className="roster-search">
+            <span className="sr-only">{portalTx(locale, "searchAthlete")}</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="5.5" />
+              <path d="m13 13 4.5 4.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              autoComplete="off"
+              placeholder={portalTx(locale, "searchAthlete")}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <ul className="several-list">
+            {shown.map((row) => {
+              const why = signalViews(row.signals, locale, unit)[0];
+              return (
+                <li key={row.athlete_id}>
+                  <label className={canPick(row) ? undefined : "is-off"}>
+                    <input
+                      type="checkbox"
+                      checked={picked.has(row.athlete_id)}
+                      disabled={!canPick(row)}
+                      onChange={(e) =>
+                        setPicked((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(row.athlete_id);
+                          else next.delete(row.athlete_id);
+                          return next;
+                        })
+                      }
+                    />
+                    <span>
+                      <strong>{nameOf(row)}</strong>
+                      <small>
+                        {!canPick(row)
+                          ? portalTx(locale, "noPlanConsent")
+                          : why?.text ?? portalTx(locale, "statusPrivate")}
+                      </small>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {shown.length ? null : <p className="coach-empty">{portalTx(locale, "noMatches")}</p>}
+        </section>
+      </div>
+
+      {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+      <div className="several-bar">
+        <p className="tabular-nums">
+          {chosen.length
+            ? portalTx(locale, chosen.length === 1 ? "countOne" : "countMany").replace("{n}", String(chosen.length)) +
+              " · " +
+              formatDay(date, locale)
+            : portalTx(locale, "selectedNone")}
+        </p>
+        <button type="button" className="btn btn--primary" disabled={checking || !chosen.length} onClick={toReview}>
+          {portalTx(locale, checking ? "reviewLoading" : "review")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function AssignSeveral({ ids }: { ids: string }) {
+  const locale = useLocale();
+  const router = useRouter();
+  const token = useCoachToken();
+  const ready = useCoachSessionReady();
+  const list = useMemo(
+    () => ids.split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0),
+    [ids],
+  );
+
+  useEffect(() => {
+    if (ready && !token) router.replace("/coach");
+  }, [ready, router, token]);
+
+  return (
+    <main className="relative z-10 flex min-h-dvh flex-col">
+      <SiteTopbar
+        portal
+        lead={
+          <Link href="/coach" className="btn btn--ghost coach-signout">
+            ← {portalTx(locale, "backRoster")}
+          </Link>
+        }
+        end={
+          <>
+            <button type="button" className="btn btn--ghost coach-signout" onClick={signOutCoach}>
+              {portalTx(locale, "signOut")}
+            </button>
+            <UnitToggle />
+          </>
+        }
+      />
+      <div className="coach-shell">
+        {ready && token ? (
+          <Several key={token} ids={list} />
+        ) : (
+          <div className="coach-boot">
+            <div className="loading-core" />
+            <p>{portalTx(locale, "loading")}</p>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

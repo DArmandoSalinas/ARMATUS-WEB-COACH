@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleToggle";
 import { SiteTopbar } from "@/components/SiteTopbar";
 import { createCoachPortalClient } from "@/lib/coachPortalClient";
@@ -17,15 +18,18 @@ import {
   readCoachToken,
   signOutCoach,
   takeCoachFlash,
+  writeCoachFlash,
   writeCoachToken,
 } from "@/lib/coachPortalSession";
 import { createRequestGate } from "@/lib/coachPortalRequest";
+import { statusOf } from "@/lib/coachSignals";
 import type { CoachMe, LinkedAthlete } from "@/lib/coachPortalTypes";
 import { AddAthlete } from "./AddAthlete";
 import { AthleteRoster } from "./AthleteRoster";
 import { CoachAuthForm } from "./CoachAuthForm";
 import { CoachLanding } from "./CoachLanding";
 import { DeleteAccount } from "./DeleteAccount";
+import { ExampleResult, FirstSteps } from "./FirstSteps";
 import { CoachToast } from "./CoachToast";
 import { UnitToggle } from "./UnitToggle";
 import {
@@ -37,6 +41,7 @@ import {
 
 function CoachDashboard({ token }: { token: string }) {
   const locale = useLocale();
+  const router = useRouter();
   const client = useCoachPortalClient();
   const [me, setMe] = useState<CoachMe | null>(null);
   const [athletes, setAthletes] = useState<LinkedAthlete[]>([]);
@@ -128,12 +133,11 @@ function CoachDashboard({ token }: { token: string }) {
     setError(null);
     try {
       const linked = await client.linkAthlete(code);
-      setAdding(false);
-      setAthletes((prev) => {
-        const rest = prev.filter((a) => a.athlete_id !== linked.athlete_id);
-        return [linked.athlete, ...rest];
-      });
-      setToast(portalTx(locale, "linkedOk"));
+      // Straight to the new athlete, where the first workout is written.
+      writeCoachFlash(portalTx(locale, "linkedOk"));
+      router.push(
+        "/coach/" + linked.athlete_id + (linked.athlete.consent.plan === false ? "" : "?tab=assign"),
+      );
     } catch (err) {
       setError(portalErrorMessage(locale, err));
       if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
@@ -164,14 +168,18 @@ function CoachDashboard({ token }: { token: string }) {
     );
   }
 
+  const urgent = athletes.filter((row) => statusOf(row) === "attention").length;
+  const starting = athletes.length <= 1;
+  const heading = !athletes.length
+    ? portalTx(locale, "welcome") + (me?.name ? ", " + me.name.split(" ")[0] : "")
+    : urgent
+      ? portalTx(locale, urgent === 1 ? "needOne" : "needMany").replace("{n}", String(urgent))
+      : portalTx(locale, "roster");
+
   return (
     <>
-      <header className="coach-hero">
-        <h1>
-          {athletes.length
-            ? portalTx(locale, "roster")
-            : portalTx(locale, "welcome") + (me?.name ? ", " + me.name.split(" ")[0] : "")}
-        </h1>
+      <header className="coach-hero coach-hero--roster">
+        <h1>{heading}</h1>
         {editingName ? (
           <form className="coach-name" onSubmit={handleName}>
             <label className="coach-field">
@@ -198,6 +206,15 @@ function CoachDashboard({ token }: { token: string }) {
           </form>
         ) : (
           <p>
+            {athletes.length ? (
+              <>
+                {portalTx(locale, athletes.length === 1 ? "countOne" : "countMany").replace(
+                  "{n}",
+                  String(athletes.length),
+                )}
+                {" · "}
+              </>
+            ) : null}
             {me?.name ? (
               <>
                 {portalTx(locale, "seenAs")} <strong>{me.name}</strong>
@@ -223,9 +240,20 @@ function CoachDashboard({ token }: { token: string }) {
 
       {error ? <div className="alert-error" role="alert">{error}</div> : null}
 
+      {starting ? <FirstSteps athlete={athletes[0] ?? null} /> : null}
       {athletes.length ? <AthleteRoster athletes={athletes} /> : null}
-      {adding || !athletes.length ? (
-        <AddAthlete first={!athletes.length} busy={busy} onLink={handleLink} />
+      {!athletes.length ? (
+        <div className="first-day">
+          <AddAthlete first busy={busy} onLink={handleLink} />
+          <aside className="coach-block first-day__example">
+            <span className="example-tag">{portalTx(locale, "exampleTag")}</span>
+            <h2>{portalTx(locale, "exampleTitle")}</h2>
+            <p className="coach-help">{portalTx(locale, "exampleBody")}</p>
+            <ExampleResult />
+          </aside>
+        </div>
+      ) : adding ? (
+        <AddAthlete first={false} busy={busy} onLink={handleLink} />
       ) : (
         <button type="button" className="btn btn--soft coach-add" onClick={() => setAdding(true)}>
           + {portalTx(locale, "addAthlete")}
@@ -245,6 +273,15 @@ export function CoachPortalApp() {
   const client = useCoachPortalClient();
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<unknown>(null);
+  const [auth, setAuth] = useState<{ mode: "signin" | "register"; asked: number }>({ mode: "signin", asked: 0 });
+
+  // The landing buttons sit above the form on a phone: bring it into view, ready to type.
+  useEffect(() => {
+    if (!auth.asked) return;
+    const card = document.getElementById("coach-auth");
+    card?.querySelector("input")?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "nearest" });
+  }, [auth]);
 
   async function handleAuth(
     mode: "signin" | "register",
@@ -309,8 +346,15 @@ export function CoachPortalApp() {
           </div>
         ) : !token ? (
           <div className="coach-landing-shell">
-            <CoachLanding />
+            <CoachLanding
+              onStart={(mode) => {
+                setAuthError(null);
+                setAuth((prev) => ({ mode, asked: prev.asked + 1 }));
+              }}
+            />
             <CoachAuthForm
+              key={auth.asked}
+              startMode={auth.mode}
               busy={busy}
               error={
                 authError
