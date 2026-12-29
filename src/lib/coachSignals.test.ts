@@ -3,7 +3,7 @@ import { nextSessionDate } from "./coachPortalPlan";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildWorkoutPayload, exercisesFromTemplate, weekFromTemplate } from "./coachPortalPlan";
-import { byPriority, signalView, statusCounts, statusOf } from "./coachSignals";
+import { byPriority, signalView, signalViews, statusCounts, statusOf } from "./coachSignals";
 import type { LinkedAthlete } from "./coachPortalTypes";
 
 const row = (id: number, status?: string) =>
@@ -22,6 +22,18 @@ describe("coach signals", () => {
     assert.equal(signalView(note(1), "es")?.text, "1 entreno espera tu nota");
     assert.equal(signalView(note(3), "en")?.text, "3 workouts are waiting for your note");
     assert.equal(signalView({ code: "future", tone: "good" }, "es"), null);
+  });
+
+  it("hides readiness and injury signals the athlete did not share", () => {
+    const signals = [
+      { code: "low_readiness", tone: "bad" as const, params: { energy: 3 } },
+      { code: "injury", tone: "warn" as const, params: { injuries: ["Knee"] } },
+      { code: "needs_note", tone: "todo" as const, params: { count: 1 } },
+    ];
+    const hidden = signalViews(signals, "es", "kg", { readiness: false, injuries: false });
+    assert.deepEqual(hidden.map((view) => view.code), ["needs_note"]);
+    const shown = signalViews(signals, "es", "kg", { readiness: true, injuries: true });
+    assert.deepEqual(shown.map((view) => view.code), ["low_readiness", "injury", "needs_note"]);
   });
 });
 

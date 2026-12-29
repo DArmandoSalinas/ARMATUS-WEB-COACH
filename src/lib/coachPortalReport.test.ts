@@ -156,6 +156,41 @@ describe("actual reps formatting", () => {
 });
 
 describe("adherence and readiness display", () => {
+  it("marks a completed session partial when a prescribed lift fell short", () => {
+    const pva = normalizePrescribedVsActual({
+      adherence_pct: 100,
+      prescribed_sessions: 1,
+      completed_sessions: 1,
+      partial_sessions: 0,
+      sessions: [
+        {
+          date: "2026-12-29",
+          title: "Torso A",
+          status: "completed",
+          log_id: 703,
+          exercises: [
+            {
+              name: "Press de banca",
+              prescribed_sets: 4,
+              prescribed_reps: "8",
+              prescribed_weight: 80,
+              actual_sets: 4,
+              actual_set_reps: [8, 8, 7, 6],
+              actual_weight: 80,
+              status: "under",
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(pva);
+    assert.equal(pva?.sessions[0]?.status, "partial");
+    assert.equal(pva?.completed_sessions, 0);
+    assert.equal(pva?.partial_sessions, 1);
+    assert.equal(displayPvaAdherence(pva!), 50);
+    assert.equal(formatPvaPlanLine(pva!, "es"), "1 a medias de 1 planeado");
+  });
+
   it("does not show 100% when the only prescribed session is partial", () => {
     const pva = normalizePrescribedVsActual({
       adherence_pct: 100,

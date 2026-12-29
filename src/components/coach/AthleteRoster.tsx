@@ -113,7 +113,7 @@ export function AthleteRoster({ athletes }: { athletes: LinkedAthlete[] }) {
       <div className="coach-roster">
         {visible.map((athlete) => {
           const status = statusOf(athlete);
-          const views = signalViews(athlete.signals, locale, unit);
+          const views = signalViews(athlete.signals, locale, unit, athlete.consent);
           const line = weekLine(athlete, locale);
           return (
             <Link

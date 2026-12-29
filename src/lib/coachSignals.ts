@@ -132,8 +132,14 @@ export function signalViews(
   signals: CoachSignal[] | null | undefined,
   locale: Locale,
   unit: WeightUnit = "kg",
+  consent?: { readiness?: boolean; injuries?: boolean } | null,
 ): SignalView[] {
   return (signals ?? [])
+    .filter((signal) => {
+      if (signal.code === "low_readiness" && consent?.readiness === false) return false;
+      if (signal.code === "injury" && consent?.injuries === false) return false;
+      return true;
+    })
     .map((signal) => signalView(signal, locale, unit))
     .filter((view): view is SignalView => view !== null);
 }

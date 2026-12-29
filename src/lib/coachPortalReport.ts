@@ -124,6 +124,19 @@ export function normalizePvaExercise(raw: unknown): PvaExercise | null {
   };
 }
 
+/** A logged session is only done when every prescribed lift was hit. */
+function honestSessionStatus(
+  status: PvaSessionStatus,
+  exercises: PvaExercise[],
+): PvaSessionStatus {
+  if (status !== "completed") return status;
+  const missedTarget = exercises.some((exercise) => {
+    const targeted = exercise.prescribed_sets != null || Boolean(exercise.prescribed_reps);
+    return targeted && (exercise.status === "under" || exercise.status === "skipped");
+  });
+  return missedTarget ? "partial" : status;
+}
+
 export function normalizePvaSession(raw: unknown): PvaSession | null {
   const row = asRecord(raw);
   if (!row) return null;
@@ -139,11 +152,15 @@ export function normalizePvaSession(raw: unknown): PvaSession | null {
   const source = asText(row.source);
   const fallbackStatus: PvaSessionStatus =
     source === "unplanned" || row.status === "unplanned" ? "unplanned" : "completed";
+  const status = honestSessionStatus(
+    asStatus(row.status, SESSION_STATUSES, fallbackStatus),
+    exercises,
+  );
   return {
     date,
     title,
     source,
-    status: asStatus(row.status, SESSION_STATUSES, fallbackStatus),
+    status,
     log_id: asInt(row.log_id),
     done_on: asText(row.done_on),
     assignment_note:
@@ -164,16 +181,30 @@ export function normalizePrescribedVsActual(
   if (raw == null) return null;
   const row = asRecord(raw);
   if (!row) return null;
-  const sessions = Array.isArray(row.sessions)
-    ? row.sessions.map(normalizePvaSession).filter((item): item is PvaSession => item !== null)
-    : [];
+  const rawSessions = Array.isArray(row.sessions) ? row.sessions : [];
+  let downgraded = 0;
+  const sessions = rawSessions
+    .map((item) => {
+      const session = normalizePvaSession(item);
+      const rawStatus = asRecord(item)?.status;
+      if (session && String(rawStatus || "").toLowerCase() === "completed" && session.status === "partial") {
+        downgraded += 1;
+      }
+      return session;
+    })
+    .filter((item): item is PvaSession => item !== null);
   const prescribed = asInt(row.prescribed_sessions) ?? sessions.filter((s) => s.status !== "unplanned" && s.status !== "pending").length;
-  const completed =
-    asInt(row.completed_sessions) ?? sessions.filter((s) => s.status === "completed").length;
+  const apiCompleted = asInt(row.completed_sessions);
+  const apiPartial = asInt(row.partial_sessions);
+  // If a session was marked done while a prescribed lift fell short, trust the lifts.
+  const completed = downgraded
+    ? Math.max(0, (apiCompleted ?? sessions.filter((s) => s.status === "completed").length + downgraded) - downgraded)
+    : (apiCompleted ?? sessions.filter((s) => s.status === "completed").length);
   const missed =
     asInt(row.missed_sessions) ?? sessions.filter((s) => s.status === "missed").length;
-  const partial =
-    asInt(row.partial_sessions) ?? sessions.filter((s) => s.status === "partial").length;
+  const partial = downgraded
+    ? (apiPartial ?? 0) + downgraded
+    : (apiPartial ?? sessions.filter((s) => s.status === "partial").length);
   const pending =
     asInt(row.pending_sessions) ?? sessions.filter((s) => s.status === "pending").length;
   const hasSignal =

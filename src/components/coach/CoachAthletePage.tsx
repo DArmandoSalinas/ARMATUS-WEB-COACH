@@ -310,6 +310,14 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
             aria-selected={tab === value}
             aria-controls="tab-panel"
             onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const index = TABS.findIndex(([tabValue]) => tabValue === tab);
+              const delta = event.key === "ArrowRight" ? 1 : -1;
+              const next = TABS[(index + delta + TABS.length) % TABS.length]?.[0];
+              if (next) setTab(next);
+            }}
           >
             {portalTx(locale, label)}
           </button>

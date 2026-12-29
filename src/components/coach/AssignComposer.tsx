@@ -183,6 +183,7 @@ export function AssignComposer({
   );
   const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
   const [sending, setSending] = useState(false);
+  const [justSent, setJustSent] = useState(false);
   const locked = busy || sending;
   if (typedIn !== unit) {
     // The coach switched units with loads already typed.
@@ -195,6 +196,7 @@ export function AssignComposer({
 
   function pickTemplate(template: SessionTemplate | null) {
     setHint(null);
+    setJustSent(false);
     setSource(template ? template.title : "blank");
     setTitle(template?.title ?? "");
     setExercises(template ? exercisesFromTemplate(template, unit) : emptyWorkoutExercises());
@@ -243,6 +245,7 @@ export function AssignComposer({
     setSending(true);
     try {
       if (await onAssign(payload)) {
+        setJustSent(true);
         setNotes("");
         setDate(null);
         if (defaultWorkout) {
@@ -280,6 +283,7 @@ export function AssignComposer({
         buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
       );
       if (sent) {
+        setJustSent(true);
         setWeekTitle("");
         setWeekNotes("");
         if (weekTemplate) {
@@ -381,7 +385,10 @@ export function AssignComposer({
                 value={title}
                 maxLength={120}
                 placeholder={portalTx(locale, "titlePh")}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setJustSent(false);
+                  setTitle(e.target.value);
+                }}
               />
             </label>
             <label className="coach-field">
@@ -410,6 +417,7 @@ export function AssignComposer({
           </label>
 
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWorkout")}
           </button>
@@ -486,6 +494,7 @@ export function AssignComposer({
             />
           </label>
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWeek")}
           </button>

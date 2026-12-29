@@ -44,6 +44,7 @@ function CoachDashboard({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [editingName, setEditingName] = useState(false);
@@ -126,6 +127,7 @@ function CoachDashboard({ token }: { token: string }) {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setLinkError(null);
     try {
       const linked = await client.linkAthlete(code);
       setAdding(false);
@@ -135,7 +137,7 @@ function CoachDashboard({ token }: { token: string }) {
       });
       setToast(portalTx(locale, "linkedOk"));
     } catch (err) {
-      setError(portalErrorMessage(locale, err));
+      setLinkError(portalErrorMessage(locale, err));
       if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
@@ -225,7 +227,13 @@ function CoachDashboard({ token }: { token: string }) {
 
       {athletes.length ? <AthleteRoster athletes={athletes} /> : null}
       {adding || !athletes.length ? (
-        <AddAthlete first={!athletes.length} busy={busy} onLink={handleLink} />
+        <AddAthlete
+          first={!athletes.length}
+          busy={busy}
+          error={linkError}
+          onLink={handleLink}
+          onEdit={() => setLinkError(null)}
+        />
       ) : (
         <button type="button" className="btn btn--soft coach-add" onClick={() => setAdding(true)}>
           + {portalTx(locale, "addAthlete")}

@@ -51,7 +51,7 @@ export function CoachAuthForm({
       setLocalError("needPassword");
       return;
     }
-    if (mode === "register" && password.length < 10) {
+    if (mode === "register" && (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
       setLocalError("needPasswordRegister");
       return;
     }
@@ -64,8 +64,12 @@ export function CoachAuthForm({
   return (
     <section className="coach-auth panel">
       <p className="field-kicker">{portalTx(locale, "portal")}</p>
-      <h2 className="coach-auth__title">{portalTx(locale, "portalTitle")}</h2>
-      <p className="coach-auth__lead">{portalTx(locale, "portalLead")}</p>
+      <h2 className="coach-auth__title">
+        {portalTx(locale, mode === "register" && !forgot ? "portalTitleRegister" : "portalTitle")}
+      </h2>
+      <p className="coach-auth__lead">
+        {portalTx(locale, mode === "register" && !forgot ? "portalLeadRegister" : "portalLead")}
+      </p>
 
       {forgot ? null : (
         <div className="coach-auth__tabs" role="tablist">
@@ -152,6 +156,11 @@ export function CoachAuthForm({
             </button>
           )}
           {shownError ? <div className="alert-error" role="alert">{shownError}</div> : null}
+          {mode === "register" && error && /already registered|ya está registrado/i.test(error) ? (
+            <button type="button" className="coach-link-btn" onClick={() => switchMode("signin")}>
+              {portalTx(locale, "signInInstead")}
+            </button>
+          ) : null}
           <button type="submit" className="btn btn--primary" disabled={busy}>
             {busy
               ? portalTx(locale, mode === "register" ? "registering" : "signingIn")

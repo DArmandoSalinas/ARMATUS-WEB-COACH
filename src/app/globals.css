@@ -2565,6 +2565,17 @@ html[data-theme="clara"] .ex-nav {
   border-color: var(--primary);
 }
 
+.coach-field input:focus-visible,
+.coach-field textarea:focus-visible,
+.coach-field select:focus-visible,
+.coach-tabs button:focus-visible,
+.coach-link-btn:focus-visible,
+.coach-more > summary:focus-visible,
+.coach-add-athlete summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .coach-field input::placeholder,
 .coach-field textarea::placeholder {
   color: var(--text-tertiary);
@@ -3486,7 +3497,8 @@ html[data-theme="clara"] .coach-pill--under {
 
 .coach-link-btn {
   margin-left: 8px;
-  padding: 4px 6px;
+  min-height: 44px;
+  padding: 8px 6px;
   border: 0;
   background: none;
   color: var(--primary);
@@ -3497,7 +3509,7 @@ html[data-theme="clara"] .coach-pill--under {
 }
 
 .coach-note__row .btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 14px;
   font-size: 0.8rem;
 }
@@ -3831,7 +3843,8 @@ a.coach-card:hover, a.coach-card:focus-visible { border-color: var(--primary); }
 .coach-more > summary, .coach-add-athlete summary {
   cursor: pointer;
   font-weight: 600;
-  min-height: 28px;
+  min-height: 44px;
+  padding-block: 8px;
 }
 .coach-more h3 { margin-top: 18px; }
 .coach-more .coach-unlink {
@@ -3875,8 +3888,9 @@ a.coach-card:hover, a.coach-card:focus-visible { border-color: var(--primary); }
 .coach-add-athlete p { margin: 0; line-height: 1.5; }
 .coach-add-athlete summary { color: var(--primary); }
 .coach-add-athlete details[open] summary { margin-bottom: 10px; }
-.coach-add-athlete form { display: flex; flex-wrap: wrap; gap: 10px; }
+.coach-add-athlete form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .coach-add-athlete form .coach-field { flex: 1 1 200px; }
+.coach-add-athlete__error { flex: 1 1 100%; }
 @media (min-width: 760px) {
   .coach-week__row { grid-template-columns: 110px 160px minmax(0, 1fr); }
 }

@@ -442,6 +442,8 @@ describe("AddAthlete", () => {
     assert.match(html, /Agrega a tu primer atleta/);
     assert.match(html, /Perfil → Mi coach/);
     assert.match(html, /placeholder="K7M2PQ"/);
+    assert.match(html, /Código del atleta/);
+    assert.match(html, /maxLength="6"|maxlength="6"/);
     assert.match(html, /wa\.me/);
     assert.match(html, /<details[^>]*open/);
     assert.match(html, /coach-send__message/);
@@ -469,6 +471,8 @@ describe("coach landing", () => {
     );
     assert.match(html, /Olvidaste tu contraseña/);
     assert.match(html, /Entra a Coach Studio/);
+    assert.match(html, /Correo/);
+    assert.doesNotMatch(html, />Email</);
   });
 });
 

@@ -17,7 +17,7 @@ export function FocusCard({
   onAction: (action: "assign" | "sessions") => void;
 }) {
   const locale = useLocale();
-  const views = signalViews(report.signals, locale, useUnit());
+  const views = signalViews(report.signals, locale, useUnit(), report.consent);
   if (!views.length) return null;
   return (
     <section className="coach-block coach-focus" aria-labelledby="coach-focus-title">

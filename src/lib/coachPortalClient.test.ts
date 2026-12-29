@@ -268,6 +268,7 @@ describe("consent-null handling", () => {
 describe("invite + proxy helpers", () => {
   it("uppercases and trims invite codes", () => {
     assert.equal(normalizeInviteCode(" k7-m2 pq "), "K7M2PQ");
+    assert.equal(normalizeInviteCode("K7M2PQ99"), "K7M2PQ");
   });
 
   it("allowlists only coach portal routes", () => {

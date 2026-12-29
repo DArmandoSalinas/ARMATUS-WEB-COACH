@@ -266,7 +266,12 @@ export function SummaryView({
             <>
               <p className="coach-stat__value tabular-nums">
                 {report.adherence.sessions_completed ?? 0}
-                {goal ? <small> {portalTx(locale, "ofGoal").replace("{n}", String(goal))}</small> : null}
+                {goal ? (
+                  <small>
+                    {" "}
+                    {portalTx(locale, "ofGoal").replace("{n}", String(goal)).replace("{d}", String(days))}
+                  </small>
+                ) : null}
               </p>
               <p className="coach-stat__meta tabular-nums">
                 {streak

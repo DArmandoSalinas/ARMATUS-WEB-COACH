@@ -147,7 +147,7 @@ export function CoachNoteComposer({
         </>
       )}
 
-      {error ? <p className="coach-note__error">{error}</p> : null}
+      {error ? <p className="coach-note__error" role="alert">{error}</p> : null}
     </div>
   );
 }
