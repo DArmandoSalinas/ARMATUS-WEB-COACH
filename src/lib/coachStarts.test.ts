@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { matchesFilter, matchesSearch, rosterAction } from "./coachRoster";
-import { fewerSets, latestSessions, lighterLoads, plannedStarts, repGap, scheduledOn, setCells, suggestLoad } from "./coachStarts";
+import { copySource, fewerSets, latestSessions, lighterLoads, plannedStarts, repGap, scheduledOn, setCells, suggestLoad } from "./coachStarts";
 import { parseSaved } from "./savedWorkouts";
 import type { AthleteReport, CoachSignal, LinkedAthlete, PvaExercise } from "./coachPortalTypes";
 
@@ -128,5 +128,28 @@ describe("saved workouts", () => {
     assert.deepEqual(parseSaved("{oops"), []);
     assert.deepEqual(parseSaved('[{"id":"a"},null]'), []);
     assert.equal(parseSaved('[{"id":"a","title":"A","exercises":[{"name":"Squat","sets":3,"reps":"5"}]}]').length, 1);
+  });
+});
+
+describe("whose workouts to copy first", () => {
+  const now = new Date(2026, 11, 29);
+  const done = (id: number, date: string | null, logs = true) =>
+    ({
+      ...athlete("A" + id),
+      athlete_id: id,
+      consent: { logs, readiness: true, plan: true, injuries: true },
+      last_workout: date ? { date } : null,
+    }) as unknown as LinkedAthlete;
+  const rows = [done(1, "2026-12-20"), done(2, "2026-12-27"), done(3, "2026-12-28"), done(4, null), done(5, "2026-12-29", false)];
+
+  it("takes the latest workout, and a chosen athlete before the rest", () => {
+    assert.equal(copySource(rows, [], now)?.athlete_id, 3);
+    assert.equal(copySource(rows, [2, 4], now)?.athlete_id, 2);
+  });
+
+  it("skips a chosen athlete who stopped training, unless nobody else has history", () => {
+    assert.equal(copySource(rows, [1], now)?.athlete_id, 3);
+    assert.equal(copySource([rows[0], rows[3]], [], now)?.athlete_id, 1);
+    assert.equal(copySource([rows[3], rows[4]], [], now), null);
   });
 });

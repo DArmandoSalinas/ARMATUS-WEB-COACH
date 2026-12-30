@@ -397,7 +397,7 @@ function AthleteDetail({
             <PlannedVsDone
               report={report}
               onSaveNote={handleSaveNote}
-              onReschedule={
+              onSendAgain={
                 canAssign && planned.some((row) => row.kind === "missed") ? () => openAssign("missed") : null
               }
               onAll={() => setTab("sessions")}

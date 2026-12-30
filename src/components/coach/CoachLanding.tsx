@@ -11,9 +11,9 @@ const HIGHLIGHTS = [
 ] as const;
 
 const WHO = [
-  ["previewName1", "previewWhy1", "actLighten"],
+  ["previewName1", "previewWhy1", "actLighterShort"],
   ["previewName2", "previewWhy2", "actSend"],
-  ["previewName3", "previewWhy3", "actReschedule"],
+  ["previewName3", "previewWhy3", "actAgainShort"],
 ] as const;
 
 /** Product value beside the sign-in card: what Coach Studio is, before an account. */

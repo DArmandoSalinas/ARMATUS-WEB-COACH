@@ -56,15 +56,14 @@ export function rosterAction(athlete: LinkedAthlete): RosterAction {
     canAssign ? { label, href: base + "?tab=assign" + (start ? "&start=" + start : "") } : open;
   switch (signal?.code) {
     case "low_readiness":
-      return assign("actLighten", "today");
+      return assign("actLighterShort", "today");
     case "missed_sessions":
-      return assign("actReschedule", "missed");
+      return assign("actAgainShort", "missed");
     case "inactive":
     case "never_logged":
     case "nothing_planned":
-      return assign("actSend");
     case "stalled_lift":
-      return assign("actAdjust");
+      return assign("actSend");
     case "needs_note":
       return { label: "actNote", href: base + "?tab=sessions" };
     case "volume_spike":

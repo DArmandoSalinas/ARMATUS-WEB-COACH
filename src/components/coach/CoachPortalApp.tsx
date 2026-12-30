@@ -205,23 +205,24 @@ function CoachDashboard({ token }: { token: string }) {
             </button>
           </form>
         ) : (
-          <p>
+          <p className="coach-seen">
             {athletes.length ? (
-              <>
+              <span className="coach-seen__count">
                 {portalTx(locale, athletes.length === 1 ? "countOne" : "countMany").replace(
                   "{n}",
                   String(athletes.length),
                 )}
-                {" · "}
-              </>
+              </span>
             ) : null}
-            {me?.name ? (
-              <>
-                {portalTx(locale, "seenAs")} <strong>{me.name}</strong>
-              </>
-            ) : (
-              portalTx(locale, "yourNameHelp")
-            )}
+            <span>
+              {me?.name ? (
+                <>
+                  {portalTx(locale, "seenAs")} <strong>{me.name}</strong>
+                </>
+              ) : (
+                portalTx(locale, "yourNameHelp")
+              )}
+            </span>
             {me?.name_editable || !me?.name ? (
               <button
                 type="button"

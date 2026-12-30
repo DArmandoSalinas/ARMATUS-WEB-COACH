@@ -30,10 +30,10 @@ export function FocusCard({
   const today = planned.find((row) => row.kind === "today");
   const missed = planned.find((row) => row.kind === "missed");
   const buttonOf = (view: (typeof views)[number]) => {
-    if (view.code === "low_readiness" && today) return { label: "actLighten", go: "assign", start: "today" } as const;
-    if (view.code === "missed_sessions" && missed) return { label: "actReschedule", go: "assign", start: "missed" } as const;
+    if (view.code === "low_readiness" && today) return { label: "actLighter", go: "assign", start: "today" } as const;
+    if (view.code === "missed_sessions" && missed) return { label: "actAgain", go: "assign", start: "missed" } as const;
     if (view.code === "needs_note") return { label: "actNote", go: "sessions" } as const;
-    if (view.action === "assign") return { label: view.code === "stalled_lift" ? "actAdjust" : "actSend", go: "assign" } as const;
+    if (view.action === "assign") return { label: "actSend", go: "assign" } as const;
     if (view.action === "sessions") return { label: "goSessions", go: "sessions" } as const;
     return null;
   };

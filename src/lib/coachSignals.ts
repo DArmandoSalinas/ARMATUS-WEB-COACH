@@ -44,7 +44,7 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
       ].filter(Boolean);
       return say(
         t("Recuperación baja", "Low readiness") + (bits.length ? ": " + bits.join(", ") : ""),
-        t("Baja la carga o las series de hoy.", "Cut load or sets today."),
+        t("Hoy le conviene menos carga o menos series.", "Less load or fewer sets would suit today."),
         "assign",
       );
     }
@@ -73,7 +73,7 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
           ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days") +
               (str(p.title) && day ? t(", el último ", ", latest ") + str(p.title) + day : "")
           : t("Faltó a ", "Missed ") + (str(p.title) || t("un entreno", "a workout")) + day,
-        t("Pregunta qué pasó y muévela de día si hace falta.", "Ask what happened and move it if needed."),
+        t("Pregunta qué pasó y mándalo otra vez si hace falta.", "Ask what happened and send it again if needed."),
         "sessions",
       );
     }

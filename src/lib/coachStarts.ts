@@ -1,9 +1,11 @@
 import { exercisesFromTemplate, parseTargetWeight, todayIsoDate } from "./coachPortalPlan";
 import { normalizePrescribedVsActual, normalizeUpcoming } from "./coachPortalReport";
 import { plainText } from "./coachRoster";
+import { byPriority } from "./coachSignals";
 import { nextToUnit, toUnit, type WeightUnit } from "./weightUnit";
 import type {
   AthleteReport,
+  LinkedAthlete,
   PvaExercise,
   PvaSession,
   WorkoutExerciseDraft,
@@ -67,6 +69,26 @@ export function scheduledOn(report: AthleteReport | null | undefined, date: stri
   const upcoming = normalizeUpcoming(report?.upcoming_sessions).find((row) => row.date === date);
   if (upcoming) return upcoming.title;
   return sessionsOf(report).find((row) => row.status === "pending" && row.date === date)?.title ?? null;
+}
+
+/**
+ * Whose workouts to offer for copying: someone who trained this week, one of the
+ * chosen athletes if possible, and the most recent workout first.
+ */
+export function copySource(
+  athletes: LinkedAthlete[],
+  chosen: number[],
+  now = new Date(),
+): LinkedAthlete | null {
+  const weekAgo = todayIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
+  const lastOf = (row: LinkedAthlete) => row.last_workout?.date ?? "";
+  const rank = (row: LinkedAthlete) =>
+    lastOf(row) > weekAgo ? (chosen.includes(row.athlete_id) ? 0 : 1) : 2;
+  return (
+    byPriority(athletes)
+      .filter((row) => row.consent.logs && lastOf(row))
+      .sort((a, b) => rank(a) - rank(b) || lastOf(b).localeCompare(lastOf(a)))[0] ?? null
+  );
 }
 
 export type SuggestedLoad = { weight: string; last: { weight_kg: number; reps: number } };

@@ -19,7 +19,7 @@ import {
 import { matchesSearch } from "@/lib/coachRoster";
 import { expireCoachSession, signOutCoach } from "@/lib/coachPortalSession";
 import { byPriority, signalView, signalViews } from "@/lib/coachSignals";
-import { scheduledOn, suggestLoad } from "@/lib/coachStarts";
+import { copySource, scheduledOn, suggestLoad } from "@/lib/coachStarts";
 import type { AthleteReport, LinkedAthlete, WorkoutExerciseDraft } from "@/lib/coachPortalTypes";
 import { readSaved, saveWorkout, serverSaved, subscribeSaved } from "@/lib/savedWorkouts";
 import { asUnit, loadLabel, sharedUnit, suggestUnit, type WeightUnit } from "@/lib/weightUnit";
@@ -51,6 +51,8 @@ function Several({ ids }: { ids: number[] }) {
   const saved = useSyncExternalStore(subscribeSaved, readSaved, serverSaved);
   const reports = useRef(new Map<number, AthleteReport>());
   const sendLock = useRef(false);
+  /** True once the form has its starting workout, or the coach began their own. */
+  const opened = useRef(false);
 
   const [athletes, setAthletes] = useState<LinkedAthlete[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +61,7 @@ function Several({ ids }: { ids: number[] }) {
   const [query, setQuery] = useState("");
   const [sourceId, setSourceId] = useState<number | null>(null);
   const [sourceReport, setSourceReport] = useState<AthleteReport | null>(null);
-  const [source, setSource] = useState("blank");
+  const [source, setSource] = useState("");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(tomorrow);
   const [notes, setNotes] = useState("");
@@ -88,6 +90,23 @@ function Several({ ids }: { ids: number[] }) {
     [locale, router],
   );
 
+  const use = useCallback((key: string, name: string, rows: WorkoutExerciseDraft[]) => {
+    opened.current = true;
+    setSource(key);
+    setTitle(name);
+    // Loads are per athlete, so none is carried over from whoever did it first.
+    setExercises(rows.map(({ name: ex, sets, reps }) => ({ name: ex, sets, reps, weight: "" })));
+    setHint(null);
+    setJustSaved(false);
+  }, []);
+
+  /** The coach typed before a starting workout arrived: leave their text alone. */
+  function typing() {
+    if (!opened.current) setSource("blank");
+    opened.current = true;
+    setJustSaved(false);
+  }
+
   useEffect(() => {
     const ctrl = new AbortController();
     client
@@ -97,10 +116,15 @@ function Several({ ids }: { ids: number[] }) {
         const allowed = new Set(rows.filter((row) => row.consent.plan !== false).map((row) => row.athlete_id));
         setAthletes(rows);
         setPicked((prev) => new Set([...prev].filter((id) => allowed.has(id))));
-        // Someone with past workouts to copy: a chosen athlete first.
-        const has = (row: LinkedAthlete) => row.consent.logs && Boolean(row.last_workout);
-        const from = rows.find((row) => ids.includes(row.athlete_id) && has(row)) ?? rows.find(has);
+        const from = copySource(rows, ids);
         setSourceId(from?.athlete_id ?? null);
+        // Open on something ready to send: a saved workout, else the latest one to copy.
+        const ready = readSaved()[0];
+        if (!opened.current && ready) {
+          use("saved:" + ready.id, ready.title, ready.exercises.map((ex) => ({ ...ex, weight: "" })));
+        } else if (!opened.current && !from) {
+          use("blank", "", emptyWorkoutExercises());
+        }
         suggestUnit(asUnit(sharedUnit(rows)));
       })
       .catch((err) => {
@@ -108,7 +132,7 @@ function Several({ ids }: { ids: number[] }) {
         if (!leaveIfSignedOut(err)) setError(portalErrorMessage(locale, err));
       });
     return () => ctrl.abort();
-  }, [attempt, client, ids, leaveIfSignedOut, locale]);
+  }, [attempt, client, ids, leaveIfSignedOut, locale, use]);
 
   const reportOf = useCallback(
     async (id: number, signal?: AbortSignal) => {
@@ -126,13 +150,20 @@ function Several({ ids }: { ids: number[] }) {
     const ctrl = new AbortController();
     reportOf(sourceId, ctrl.signal)
       .then((next) => {
-        if (!ctrl.signal.aborted) setSourceReport(next);
+        if (ctrl.signal.aborted) return;
+        setSourceReport(next);
+        if (opened.current) return;
+        const latest = next.session_templates?.[0];
+        // The unit does not matter here: `use` drops the loads.
+        if (latest) use("past:" + sourceId + ":" + latest.title, latest.title, exercisesFromTemplate(latest, "kg"));
+        else use("blank", "", emptyWorkoutExercises());
       })
       .catch((err) => {
-        if (!isAbortPortalError(err)) leaveIfSignedOut(err);
+        if (isAbortPortalError(err)) return;
+        if (!leaveIfSignedOut(err) && !opened.current) use("blank", "", emptyWorkoutExercises());
       });
     return () => ctrl.abort();
-  }, [leaveIfSignedOut, reportOf, sourceId]);
+  }, [leaveIfSignedOut, reportOf, sourceId, use]);
 
   if (!athletes) {
     return error ? (
@@ -165,15 +196,6 @@ function Several({ ids }: { ids: number[] }) {
   const allShown = pickable.length > 0 && pickable.every((row) => picked.has(row.athlete_id));
   const chosen = athletes.filter((row) => picked.has(row.athlete_id));
   const withHistory = athletes.filter((row) => row.consent.logs && row.last_workout);
-
-  function use(key: string, name: string, rows: WorkoutExerciseDraft[]) {
-    setSource(key);
-    setTitle(name);
-    // Loads are per athlete, so none is carried over from whoever did it first.
-    setExercises(rows.map(({ name: ex, sets, reps }) => ({ name: ex, sets, reps, weight: "" })));
-    setHint(null);
-    setJustSaved(false);
-  }
 
   function save() {
     const id = saveWorkout(title, exercises);
@@ -455,7 +477,7 @@ function Several({ ids }: { ids: number[] }) {
           <div className="coach-start">
             <div className="several__from">
               <label htmlFor="several-from" className="coach-start__label">
-                {portalTx(locale, "severalFrom")}
+                {portalTx(locale, saved.length ? "severalFrom" : "severalFromOnly")}
               </label>
               <select
                 id="several-from"
@@ -498,7 +520,7 @@ function Several({ ids }: { ids: number[] }) {
                   placeholder={portalTx(locale, "titlePh")}
                   onChange={(e) => {
                     setTitle(e.target.value);
-                    setJustSaved(false);
+                    typing();
                   }}
                 />
               </label>
@@ -511,7 +533,7 @@ function Several({ ids }: { ids: number[] }) {
               withWeight={false}
               onChange={(rows) => {
                 setExercises(rows);
-                setJustSaved(false);
+                typing();
               }}
             />
             <label className="coach-field">

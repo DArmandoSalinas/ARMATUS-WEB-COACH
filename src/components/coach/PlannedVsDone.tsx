@@ -110,13 +110,13 @@ const TONE: Record<string, string> = {
 export function PlannedVsDone({
   report,
   onSaveNote,
-  onReschedule,
+  onSendAgain,
   onAll,
 }: {
   report: AthleteReport;
   onSaveNote: (logId: number, note: string) => Promise<CoachNoteResponse>;
   /** Null when the athlete does not allow assigned workouts. */
-  onReschedule: (() => void) | null;
+  onSendAgain: (() => void) | null;
   onAll: () => void;
 }) {
   const locale = useLocale();
@@ -175,9 +175,9 @@ export function PlannedVsDone({
           onSave={onSaveNote}
         />
       ) : null}
-      {open === lastMissed && onReschedule ? (
-        <button type="button" className="btn btn--soft coach-add" onClick={onReschedule}>
-          {portalTx(locale, "actReschedule")}
+      {open === lastMissed && onSendAgain ? (
+        <button type="button" className="btn btn--soft coach-add" onClick={onSendAgain}>
+          {portalTx(locale, "actAgain")}
         </button>
       ) : null}
     </section>
