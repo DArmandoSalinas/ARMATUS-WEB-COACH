@@ -25,6 +25,36 @@ export const STATUS_LABEL: Record<Locale, Record<CoachStatus, string>> = {
 const num = (value: unknown): number => (typeof value === "number" ? value : Number(value) || 0);
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
+/** "Missed" or "Faltó" as a whole word: not "Missedith", nor "Missed-rep". */
+const MISSED_WORD = /^(missed|falt[oó])(?![\p{L}\p{N}\p{M}_]|[-'’]\p{L})[\s:.,–—-]*/iu;
+const JUST_A_WORKOUT =
+  /^(?:(?:an?|the|un|una|el|la)\s+)?(?:workout|session|training|entreno|entrenamiento|sesi[oó]n)$/i;
+
+/**
+ * Some titles already say the workout was missed, in either language. This takes that
+ * part out, so the signal can say it once and in the coach's language.
+ */
+function missedTitle(raw: string, locale: Locale): { name: string; al: boolean } {
+  let name = raw.normalize("NFC");
+  let said: Locale | null = null;
+  let al = false;
+  for (let match = MISSED_WORD.exec(name); match; match = MISSED_WORD.exec(name)) {
+    said = match[1].toLowerCase() === "missed" ? "en" : "es";
+    name = name.slice(match[0].length);
+    if (said === "es") {
+      const link = /^(al?)(?:\s+|$)/i.exec(name);
+      al = link?.[1].toLowerCase() === "al";
+      if (link) name = name.slice(link[0].length);
+    }
+  }
+  if (!said) return { name: raw, al: false };
+  // "Missed the long run" in Spanish: the article would be left in the wrong language.
+  // Lowercase only, so "A Day" stays whole.
+  if (said !== locale) name = name.replace(/^(?:an?|the|el|la|los|las)\s+/, "");
+  if (JUST_A_WORKOUT.test(name)) name = "";
+  return { name, al: al && said === "es" && name !== "" };
+}
+
 export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit = "kg"): SignalView | null {
   const p = signal.params ?? {};
   const n = num(p.count);
@@ -68,11 +98,12 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
       );
     case "missed_sessions": {
       const day = str(p.date) ? " (" + formatDay(str(p.date), locale) + ")" : "";
+      const { name, al } = missedTitle(str(p.title), locale);
       return say(
         n > 1
           ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days") +
-              (str(p.title) && day ? t(", el último ", ", latest ") + str(p.title) + day : "")
-          : t("Faltó a ", "Missed ") + (str(p.title) || t("un entreno", "a workout")) + day,
+              (name && day ? t(", el último ", ", latest ") + name + day : "")
+          : t(al ? "Faltó al " : "Faltó a ", "Missed ") + (name || t("un entreno", "a workout")) + day,
         t("Pregunta qué pasó y mándalo otra vez si hace falta.", "Ask what happened and send it again if needed."),
         "sessions",
       );

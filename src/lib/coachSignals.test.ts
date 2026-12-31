@@ -1,4 +1,5 @@
 import { injuryListLabel } from "./coachPortalConsent";
+import { formatDay } from "./coachPortalDates";
 import { nextSessionDate } from "./coachPortalPlan";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,6 +35,57 @@ describe("coach signals", () => {
     assert.deepEqual(hidden.map((view) => view.code), ["needs_note"]);
     const shown = signalViews(signals, "es", "kg", { readiness: true, injuries: true });
     assert.deepEqual(shown.map((view) => view.code), ["low_readiness", "injury", "needs_note"]);
+  });
+});
+
+describe("missed workouts signal", () => {
+  const text = (locale: "es" | "en", title?: string, count = 1, date?: string) =>
+    signalView({ code: "missed_sessions", tone: "warn", params: { count, title, date } }, locale)?.text;
+
+  // title, English, Spanish
+  const cases: Array<[string | undefined, string, string]> = [
+    ["Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    [undefined, "Missed a workout", "Faltó a un entreno"],
+    ["  ", "Missed a workout", "Faltó a un entreno"],
+    ["Missed Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["MISSED: Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["missed Missed Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["Missed the long run", "Missed the long run", "Faltó a long run"],
+    ["Missed A Day", "Missed A Day", "Faltó a A Day"],
+    ["Missed", "Missed a workout", "Faltó a un entreno"],
+    ["Missed workout", "Missed a workout", "Faltó a un entreno"],
+    ["Faltó a Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["FALTÓ Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["Falto\u0301 a Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["Falto a Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    ["Faltó al Torso A", "Missed Torso A", "Faltó al Torso A"],
+    ["Faltó a un entreno", "Missed a workout", "Faltó a un entreno"],
+    ["Missed Faltó a Leg Day", "Missed Leg Day", "Faltó a Leg Day"],
+    // Other words that only share letters.
+    ["Missedith Strength", "Missed Missedith Strength", "Faltó a Missedith Strength"],
+    ["Missed-rep Squats", "Missed Missed-rep Squats", "Faltó a Missed-rep Squats"],
+    ["Mission Legs", "Missed Mission Legs", "Faltó a Mission Legs"],
+    ["Faltón Leg Day", "Missed Faltón Leg Day", "Faltó a Faltón Leg Day"],
+  ];
+  for (const [title, en, es] of cases) {
+    it("says it once for " + JSON.stringify(title), () => {
+      assert.equal(text("en", title), en);
+      assert.equal(text("es", title), es);
+    });
+  }
+
+  it("keeps the day, and says it once when there are several", () => {
+    const date = "2026-12-28";
+    const enDay = " (" + formatDay(date, "en") + ")";
+    const esDay = " (" + formatDay(date, "es") + ")";
+    assert.equal(text("en", "Missed Leg Day", 1, date), "Missed Leg Day" + enDay);
+    assert.equal(text("es", "Faltó a Leg Day", 1, date), "Faltó a Leg Day" + esDay);
+    for (const title of ["Leg Day", "Missed Leg Day", "Faltó a Leg Day"]) {
+      assert.equal(text("en", title, 3, date), "Missed 3 workouts in 7 days, latest Leg Day" + enDay);
+      assert.equal(text("es", title, 3, date), "Faltó a 3 entrenos en 7 días, el último Leg Day" + esDay);
+    }
+    assert.equal(text("en", "", 3, date), "Missed 3 workouts in 7 days");
+    assert.equal(text("es", "Leg Day", 3), "Faltó a 3 entrenos en 7 días");
   });
 });
 
