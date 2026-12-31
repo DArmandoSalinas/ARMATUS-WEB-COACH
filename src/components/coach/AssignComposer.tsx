@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
+import { fewerSets, lighterLoads } from "@/lib/coachStarts";
+import { readSaved, serverSaved, subscribeSaved } from "@/lib/savedWorkouts";
 import { loadLabel, type WeightUnit } from "@/lib/weightUnit";
 import {
   blankTrainingDays,
@@ -35,12 +37,38 @@ type Mode = "workout" | "weekly_plan";
 
 const NEW_EXERCISE: WorkoutExerciseDraft = { name: "", sets: 3, reps: "8", weight: "" };
 
-function ExerciseRows({
+/** A workout already on the plan, offered first: today's, or one they missed. */
+export type ComposerStart = {
+  key: string;
+  label: string;
+  meta: string;
+  title: string;
+  exercises: WorkoutExerciseDraft[];
+};
+
+/** The native date box follows the browser's order (29/12 or 12/29); this one cannot be misread. */
+export function DateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const locale = useLocale();
+  return (
+    <label className="coach-field">
+      <span>
+        {portalTx(locale, "workoutDate")}
+        <em className="coach-ex-row__last">{formatDay(value, locale)}</em>
+      </span>
+      <input type="date" value={value} min={todayIsoDate()} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+export function ExerciseRows({
   rows,
   onChange,
   unit,
   keepOne = false,
+  withWeight = true,
 }: {
+  /** Off when each athlete gets their own load in the next step. */
+  withWeight?: boolean;
   unit: WeightUnit;
   rows: WorkoutExerciseDraft[];
   onChange: (rows: WorkoutExerciseDraft[]) => void;
@@ -56,7 +84,7 @@ function ExerciseRows({
       {rows.length ? (
         <div className="coach-ex-list">
           {rows.map((ex, index) => (
-            <div key={index} className="coach-ex-row">
+            <div key={index} className={"coach-ex-row" + (withWeight ? "" : " coach-ex-row--plain")}>
               <label className="coach-field coach-ex-row__name">
                 <span>
                   {portalTx(locale, "exercise")}
@@ -94,8 +122,9 @@ function ExerciseRows({
                   onChange={(e) => patch(index, { reps: e.target.value })}
                 />
               </label>
-              <label className="coach-field">
-                <span>{portalTx(locale, "weight")} ({unit})</span>
+              {withWeight ? (
+                <label className="coach-field">
+                  <span>{portalTx(locale, "weight")} ({unit})</span>
                 <input
                   inputMode="decimal"
                   value={ex.weight ?? ""}
@@ -105,7 +134,8 @@ function ExerciseRows({
                     patch(index, { weight: e.target.value.replace(/[^\d.,]/g, "") })
                   }
                 />
-              </label>
+                </label>
+              ) : null}
               <button
                 type="button"
                 className="coach-ex-row__remove"
@@ -140,7 +170,16 @@ export function AssignComposer({
   weekTemplate = null,
   defaultDate,
   knownLifts = [],
+  starts = [],
+  startWith = null,
+  scheduledTitle,
 }: {
+  /** Workouts already on the plan, to send again changed or on another day. */
+  starts?: ComposerStart[];
+  /** Key of the start to open with. */
+  startWith?: string | null;
+  /** What this athlete already has on a given day. */
+  scheduledTitle?: (date: string) => string | null;
   /** Lifts this athlete already does, offered while typing. */
   knownLifts?: string[];
   /** Recent sessions to repeat with progression. */
@@ -157,14 +196,20 @@ export function AssignComposer({
   const locale = useLocale();
   const unit = useUnit();
   const workoutTemplates = templates ?? [];
+  const saved = useSyncExternalStore(subscribeSaved, readSaved, serverSaved);
   const defaultWorkout = workoutTemplates[0] ?? null;
+  const opening = starts.find((row) => row.key === startWith) ?? null;
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [title, setTitle] = useState(defaultWorkout?.title ?? "");
+  const [title, setTitle] = useState(opening?.title ?? defaultWorkout?.title ?? "");
   const [notes, setNotes] = useState("");
   const [pickedDate, setDate] = useState<string | null>(null);
   const date = pickedDate ?? defaultDate ?? todayIsoDate();
   const [exercises, setExercises] = useState<WorkoutExerciseDraft[]>(() =>
-    defaultWorkout ? exercisesFromTemplate(defaultWorkout, unit) : emptyWorkoutExercises(),
+    opening
+      ? opening.exercises
+      : defaultWorkout
+        ? exercisesFromTemplate(defaultWorkout, unit)
+        : emptyWorkoutExercises(),
   );
   const [weekTitle, setWeekTitle] = useState("");
   const [weekNotes, setWeekNotes] = useState("");
@@ -177,12 +222,15 @@ export function AssignComposer({
       ? weekTemplate
         ? "week"
         : "blank"
-      : defaultWorkout
-        ? defaultWorkout.title
-        : "blank",
+      : opening
+        ? opening.key
+        : defaultWorkout
+          ? "past:" + defaultWorkout.title
+          : "blank",
   );
   const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
   const [sending, setSending] = useState(false);
+  const [justSent, setJustSent] = useState(false);
   const locked = busy || sending;
   if (typedIn !== unit) {
     // The coach switched units with loads already typed.
@@ -195,9 +243,18 @@ export function AssignComposer({
 
   function pickTemplate(template: SessionTemplate | null) {
     setHint(null);
-    setSource(template ? template.title : "blank");
+    setJustSent(false);
+    setSource(template ? "past:" + template.title : "blank");
     setTitle(template?.title ?? "");
     setExercises(template ? exercisesFromTemplate(template, unit) : emptyWorkoutExercises());
+  }
+
+  function pickStart(key: string, name: string, rows: WorkoutExerciseDraft[]) {
+    setHint(null);
+    setJustSent(false);
+    setSource(key);
+    setTitle(name);
+    setExercises(rows);
   }
 
   function pickCurrentWeek(on: boolean) {
@@ -208,6 +265,7 @@ export function AssignComposer({
 
   function patchDay(index: number, partial: Partial<WeekDayDraft>) {
     setHint(null);
+    setJustSent(false);
     setDays((prev) =>
       prev.map((row, i) => (i === index ? { ...row, ...partial } : row)),
     );
@@ -252,6 +310,8 @@ export function AssignComposer({
           setExercises(emptyWorkoutExercises());
           setSource("blank");
         }
+        // After the form resets: picking a template clears the last confirmation.
+        setJustSent(true);
       }
     } finally {
       setSending(false);
@@ -280,6 +340,7 @@ export function AssignComposer({
         buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
       );
       if (sent) {
+        setJustSent(true);
         setWeekTitle("");
         setWeekNotes("");
         if (weekTemplate) {
@@ -313,6 +374,7 @@ export function AssignComposer({
       onClick={() => {
         setMode(value);
         setHint(null);
+        setJustSent(false);
       }}
     >
       {label}
@@ -331,13 +393,24 @@ export function AssignComposer({
       {meta ? <span>{meta}</span> : null}
     </button>
   );
+  const busyDay = scheduledTitle?.(date) ?? null;
   const starters =
     mode === "workout"
-      ? (templates ?? []).map((template) =>
-          start(template.title, template.title, formatDay(template.date, locale), () =>
-            pickTemplate(template),
+      ? [
+          ...starts.map((row) =>
+            start(row.key, row.label, row.meta, () => pickStart(row.key, row.title, row.exercises)),
           ),
-        )
+          ...workoutTemplates.map((template) =>
+            start("past:" + template.title, template.title, formatDay(template.date, locale), () =>
+              pickTemplate(template),
+            ),
+          ),
+          ...saved.map((row) =>
+            start("saved:" + row.id, row.title, portalTx(locale, "savedGroup"), () =>
+              pickStart("saved:" + row.id, row.title, row.exercises.map((ex) => ({ ...ex, weight: "" }))),
+            ),
+          ),
+        ]
       : weekTemplate
         ? [start("week", portalTx(locale, "startWeek"), "", () => pickCurrentWeek(true))]
         : [];
@@ -366,8 +439,10 @@ export function AssignComposer({
               mode === "workout" ? pickTemplate(null) : pickCurrentWeek(false),
             )}
           </div>
-          {mode === "workout" && source !== "blank" ? (
+          {mode === "workout" && source.startsWith("past:") ? (
             <p className="coach-help">{portalTx(locale, "startHelp")}</p>
+          ) : mode === "workout" && source.startsWith("plan:") ? (
+            <p className="coach-help">{portalTx(locale, "startPlanHelp")}</p>
           ) : null}
         </div>
       ) : null}
@@ -381,21 +456,39 @@ export function AssignComposer({
                 value={title}
                 maxLength={120}
                 placeholder={portalTx(locale, "titlePh")}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setJustSent(false);
+                  setTitle(e.target.value);
+                }}
               />
             </label>
-            <label className="coach-field">
-              <span>{portalTx(locale, "workoutDate")}</span>
-              <input
-                type="date"
-                value={date}
-                min={todayIsoDate()}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
+            <DateField value={date} onChange={setDate} />
           </div>
+          {busyDay ? (
+            <p className="coach-notice">{portalTx(locale, "alreadyThatDay").replace("{title}", busyDay)}</p>
+          ) : null}
 
-          <ExerciseRows rows={exercises} onChange={setExercises} unit={unit} keepOne />
+          {exercises.some((ex) => ex.name.trim()) ? (
+            <div className="coach-ease" role="group" aria-label={portalTx(locale, "easeLabel")}>
+              <span>{portalTx(locale, "easeLabel")}</span>
+              <button type="button" className="roster-filter" onClick={() => setExercises(lighterLoads(exercises, unit))}>
+                {portalTx(locale, "easeLoad")}
+              </button>
+              <button type="button" className="roster-filter" onClick={() => setExercises(fewerSets(exercises))}>
+                {portalTx(locale, "easeSets")}
+              </button>
+            </div>
+          ) : null}
+
+          <ExerciseRows
+            rows={exercises}
+            onChange={(rows) => {
+              setJustSent(false);
+              setExercises(rows);
+            }}
+            unit={unit}
+            keepOne
+          />
 
           <label className="coach-field">
             <span>{portalTx(locale, "assignmentNote")}</span>
@@ -410,6 +503,7 @@ export function AssignComposer({
           </label>
 
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWorkout")}
           </button>
@@ -486,6 +580,7 @@ export function AssignComposer({
             />
           </label>
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWeek")}
           </button>

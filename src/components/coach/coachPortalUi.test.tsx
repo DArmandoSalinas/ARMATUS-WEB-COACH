@@ -6,9 +6,12 @@ import { AssignComposer } from "./AssignComposer";
 import { AddAthlete } from "./AddAthlete";
 import { SessionsView, SummaryView } from "./AthleteReportPanel";
 import { AthleteRoster, weekLine } from "./AthleteRoster";
-import { CoachAuthForm } from "./CoachAuthForm";
+import { authFormError, CoachAuthForm } from "./CoachAuthForm";
+import { assignmentChanges, UpcomingWorkouts } from "./UpcomingWorkouts";
+import { portalTx } from "@/lib/coachPortalCopy";
 import { CoachLanding } from "./CoachLanding";
 import { CoachNoteComposer } from "./CoachNoteComposer";
+import { FirstSteps } from "./FirstSteps";
 import type { AthleteReport, LinkedAthlete } from "@/lib/coachPortalTypes";
 
 const report: AthleteReport = {
@@ -442,6 +445,8 @@ describe("AddAthlete", () => {
     assert.match(html, /Agrega a tu primer atleta/);
     assert.match(html, /Perfil → Mi coach/);
     assert.match(html, /placeholder="K7M2PQ"/);
+    assert.match(html, /Código del atleta/);
+    assert.match(html, /maxLength="6"|maxlength="6"/);
     assert.match(html, /wa\.me/);
     assert.match(html, /<details[^>]*open/);
     assert.match(html, /coach-send__message/);
@@ -454,9 +459,24 @@ describe("coach landing", () => {
     const html = renderToStaticMarkup(createElement(CoachLanding));
     assert.match(html, /Más que otra hoja de cálculo/);
     assert.match(html, /Planeado vs hecho/);
-    assert.match(html, /80\/80\/80\/77.5 kg/);
+    assert.match(html, /Quién entrenó, quién no y qué sigue/);
+    assert.match(html, /1 rep menos/);
+    assert.match(html, /Ejemplo/);
+    assert.match(html, /Crear cuenta gratis/);
     assert.match(html, /Código de 6 caracteres/);
     assert.match(html, /Gratis para empezar/);
+  });
+
+  it("walks a new coach from no athletes to the first result", () => {
+    const athlete = (signals: LinkedAthlete["signals"], last: LinkedAthlete["last_workout"]) =>
+      ({ athlete_id: 7, name: "Ana", signals, last_workout: last }) as unknown as LinkedAthlete;
+    const now = (row: LinkedAthlete | null) =>
+      renderToStaticMarkup(createElement(FirstSteps, { athlete: row }));
+    assert.match(now(null), /is-now[^>]*aria-current="step"[\s\S]*Agrega a tu atleta/);
+    assert.match(now(athlete([{ code: "nothing_planned", tone: "todo" }], null)), /coach\/7\?tab=assign/);
+    assert.match(now(athlete([], null)), /Aparece solo cuando registre/);
+    const done = { date: "2026-12-29", muscle_groups: "", duration: 1, total_volume_kg: 1 };
+    assert.match(now(athlete([], done)), /Ver resultado/);
   });
 
   it("offers a forgot-password path on the sign-in card", () => {
@@ -469,6 +489,57 @@ describe("coach landing", () => {
     );
     assert.match(html, /Olvidaste tu contraseña/);
     assert.match(html, /Entra a Coach Studio/);
+    assert.match(html, /Correo/);
+    assert.doesNotMatch(html, />Email</);
+  });
+
+  it("requires accepting the terms to create an account, and only then", () => {
+    const form = { name: "Ana", email: "ana@example.com", password: "Secret1234" };
+    assert.equal(authFormError({ ...form, mode: "register", accepted: false }), "needTerms");
+    assert.equal(authFormError({ ...form, mode: "register", accepted: true }), null);
+    assert.equal(authFormError({ ...form, mode: "signin", accepted: false }), null);
+    assert.equal(
+      portalTx("en", "needTerms"),
+      "Please accept the Terms of Service and Privacy Policy to continue.",
+    );
+    assert.equal(
+      portalTx("es", "needTerms"),
+      "Acepta los Términos de servicio y la Política de privacidad para continuar.",
+    );
+
+    const html = (startMode: "signin" | "register") =>
+      renderToStaticMarkup(
+        createElement(CoachAuthForm, { busy: false, error: null, startMode, onSubmit: async () => undefined }),
+      );
+    const register = html("register");
+    assert.match(register, /<input type="checkbox" required=""\/>/);
+    assert.match(register, /legal\/terms[^>]*target="_blank"/);
+    assert.match(register, /legal\/privacy[^>]*target="_blank"/);
+    assert.doesNotMatch(html("signin"), /type="checkbox"/);
+  });
+});
+
+describe("sent workouts", () => {
+  const sent = { assignment_id: 7, date: "2027-01-04", title: "Torso A", notes: "Baja lento" };
+  const withSent = { ...report, upcoming_sessions: [sent] };
+  const change = async () => undefined;
+
+  it("offers move, edit and cancel only when the plan can be changed", () => {
+    const html = renderToStaticMarkup(
+      createElement(UpcomingWorkouts, { report: withSent, onUpdate: change, onCancel: change }),
+    );
+    assert.match(html, /Cambiar fecha/);
+    assert.match(html, /Editar/);
+    assert.match(html, /Cancelar entreno/);
+    const readOnly = renderToStaticMarkup(createElement(UpcomingWorkouts, { report: withSent }));
+    assert.match(readOnly, /Torso A/);
+    assert.doesNotMatch(readOnly, /<button/);
+  });
+
+  it("sends only the fields that changed", () => {
+    assert.deepEqual(assignmentChanges(sent, { title: "Torso B", notes: "Baja lento" }), { title: "Torso B" });
+    assert.deepEqual(assignmentChanges(sent, { title: "Torso A", notes: "" }), { notes: "" });
+    assert.deepEqual(assignmentChanges(sent, { title: " Torso A ", notes: "Baja lento" }), {});
   });
 });
 

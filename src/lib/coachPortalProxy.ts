@@ -20,6 +20,15 @@ const ALLOWED: Array<{ method: string; pattern: RegExp }> = [
     pattern: /^api\/coach-portal\/athletes\/\d+\/logs\/\d+\/note$/,
   },
   { method: "DELETE", pattern: /^api\/coach-portal\/athletes\/\d+$/ },
+  { method: "POST", pattern: /^api\/coach-portal\/assign-batch$/ },
+  {
+    method: "PATCH",
+    pattern: /^api\/coach-portal\/athletes\/\d+\/assignments\/\d+$/,
+  },
+  {
+    method: "DELETE",
+    pattern: /^api\/coach-portal\/athletes\/\d+\/assignments\/\d+$/,
+  },
 ];
 
 export function portalPathAllowed(method: string, path: string): boolean {

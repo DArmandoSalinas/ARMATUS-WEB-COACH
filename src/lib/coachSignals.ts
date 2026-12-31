@@ -44,7 +44,7 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
       ].filter(Boolean);
       return say(
         t("Recuperación baja", "Low readiness") + (bits.length ? ": " + bits.join(", ") : ""),
-        t("Baja la carga o las series de hoy.", "Cut load or sets today."),
+        t("Hoy le conviene menos carga o menos series.", "Less load or fewer sets would suit today."),
         "assign",
       );
     }
@@ -70,9 +70,10 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
       const day = str(p.date) ? " (" + formatDay(str(p.date), locale) + ")" : "";
       return say(
         n > 1
-          ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days")
+          ? t("Faltó a " + n + " entrenos en 7 días", "Missed " + n + " workouts in 7 days") +
+              (str(p.title) && day ? t(", el último ", ", latest ") + str(p.title) + day : "")
           : t("Faltó a ", "Missed ") + (str(p.title) || t("un entreno", "a workout")) + day,
-        t("Pregunta qué pasó y muévela de día si hace falta.", "Ask what happened and move it if needed."),
+        t("Pregunta qué pasó y mándalo otra vez si hace falta.", "Ask what happened and send it again if needed."),
         "sessions",
       );
     }
@@ -128,12 +129,27 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
   }
 }
 
+type SignalConsent = { readiness?: boolean; injuries?: boolean } | null;
+
+/** Drops what the athlete chose not to share, wherever a signal is about to be used. */
+export function sharedSignals(
+  signals: CoachSignal[] | null | undefined,
+  consent?: SignalConsent,
+): CoachSignal[] {
+  return (signals ?? []).filter((signal) => {
+    if (signal.code === "low_readiness" && consent?.readiness === false) return false;
+    if (signal.code === "injury" && consent?.injuries === false) return false;
+    return true;
+  });
+}
+
 export function signalViews(
   signals: CoachSignal[] | null | undefined,
   locale: Locale,
   unit: WeightUnit = "kg",
+  consent?: SignalConsent,
 ): SignalView[] {
-  return (signals ?? [])
+  return sharedSignals(signals, consent)
     .map((signal) => signalView(signal, locale, unit))
     .filter((view): view is SignalView => view !== null);
 }

@@ -268,6 +268,7 @@ describe("consent-null handling", () => {
 describe("invite + proxy helpers", () => {
   it("uppercases and trims invite codes", () => {
     assert.equal(normalizeInviteCode(" k7-m2 pq "), "K7M2PQ");
+    assert.equal(normalizeInviteCode("K7M2PQ99"), "K7M2PQ");
   });
 
   it("allowlists only coach portal routes", () => {
@@ -275,6 +276,11 @@ describe("invite + proxy helpers", () => {
     assert.equal(portalPathAllowed("GET", "api/coach-portal/athletes/44/report"), true);
     assert.equal(portalPathAllowed("POST", "api/coach-portal/athletes/44/logs/91/note"), true);
     assert.equal(portalPathAllowed("DELETE", "api/coach-portal/athletes/44"), true);
+    assert.equal(portalPathAllowed("POST", "api/coach-portal/assign-batch"), true);
+    assert.equal(portalPathAllowed("GET", "api/coach-portal/assign-batch"), false);
+    assert.equal(portalPathAllowed("PATCH", "api/coach-portal/athletes/44/assignments/7"), true);
+    assert.equal(portalPathAllowed("DELETE", "api/coach-portal/athletes/44/assignments/7"), true);
+    assert.equal(portalPathAllowed("PATCH", "api/coach-portal/athletes/44"), false);
     assert.equal(portalPathAllowed("GET", "auth/export"), false);
     assert.equal(portalPathAllowed("DELETE", "auth/account"), true);
     assert.equal(portalPathAllowed("GET", "auth/account"), false);

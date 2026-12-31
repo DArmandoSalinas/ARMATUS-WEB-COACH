@@ -16,12 +16,15 @@ import {
 import {
   coachAthleteRouteGate,
   expireCoachSession,
+  signOutCoach,
+  takeCoachFlash,
   writeCoachFlash,
 } from "@/lib/coachPortalSession";
 import { createRequestGate } from "@/lib/coachPortalRequest";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
 import { applyCoachNoteToReport } from "@/lib/coachPortalReport";
 import type {
+  AssignmentPatch,
   AssignPlanPayload,
   AthleteReport,
   CoachNoteResponse,
@@ -30,12 +33,16 @@ import type {
 } from "@/lib/coachPortalTypes";
 import { asUnit, suggestUnit } from "@/lib/weightUnit";
 import { nextSessionDate } from "@/lib/coachPortalPlan";
-import { AssignComposer } from "./AssignComposer";
+import { formatDay } from "@/lib/coachPortalDates";
+import { draftsFromPlan, plannedStarts, scheduledOn, type PlannedStart } from "@/lib/coachStarts";
+import { AssignComposer, type ComposerStart } from "./AssignComposer";
 import { FocusCard } from "./AthleteInsight";
-import { SessionsView, SummaryView, UpcomingList } from "./AthleteReportPanel";
+import { SessionsView, SummaryView } from "./AthleteReportPanel";
+import { UpcomingWorkouts } from "./UpcomingWorkouts";
 import { StatusPill } from "./AthleteRoster";
+import { PlannedVsDone } from "./PlannedVsDone";
 import { ShareReport } from "./ShareReport";
-import { UnitToggle } from "./UnitToggle";
+import { UnitToggle, useUnit } from "./UnitToggle";
 import { CoachToast } from "./CoachToast";
 import {
   useCoachPortalClient,
@@ -43,7 +50,8 @@ import {
   useCoachToken,
 } from "./useCoachPortal";
 
-type Tab = "summary" | "sessions" | "assign";
+export type Tab = "summary" | "sessions" | "assign";
+type StartKind = PlannedStart["kind"];
 
 const TABS: Array<[Tab, "tabSummary" | "tabSessions" | "tabAssign"]> = [
   ["summary", "tabSummary"],
@@ -51,8 +59,17 @@ const TABS: Array<[Tab, "tabSummary" | "tabSessions" | "tabAssign"]> = [
   ["assign", "tabAssign"],
 ];
 
-function AthleteDetail({ athleteId }: { athleteId: number }) {
+function AthleteDetail({
+  athleteId,
+  firstTab,
+  firstStart,
+}: {
+  athleteId: number;
+  firstTab: Tab;
+  firstStart: StartKind | null;
+}) {
   const locale = useLocale();
+  const unit = useUnit();
   const router = useRouter();
   const client = useCoachPortalClient();
   const [athlete, setAthlete] = useState<LinkedAthlete | null>(null);
@@ -63,7 +80,9 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("summary");
+  const [tab, setTab] = useState<Tab>(firstTab);
+  /** Which planned workout the form opens with; `asked` remounts it on a new request. */
+  const [start, setStart] = useState<{ kind: StartKind | null; asked: number }>({ kind: firstStart, asked: 0 });
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const reportGate = useMemo(() => createRequestGate(), []);
   const loadedDays = useRef<ReportWindow>(30);
@@ -139,7 +158,10 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
           expireIfNeeded(err);
         })
         .finally(() => {
-          if (ticket.isCurrent()) setReady(true);
+          if (!ticket.isCurrent()) return;
+          const flash = takeCoachFlash();
+          if (flash) setToast(flash);
+          setReady(true);
         });
     }, 0);
     return () => {
@@ -197,6 +219,62 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       setBusy(false);
     }
   }
+
+  /** Runs one change to a sent workout, shows it at once and reloads the report. */
+  async function changeSent(
+    assignmentId: number,
+    action: () => Promise<void>,
+    done: "sentMoved" | "sentEdited" | "sentCanceled",
+    patch: AssignmentPatch | null,
+  ) {
+    let gone = false;
+    try {
+      await action();
+    } catch (err) {
+      expireIfNeeded(err);
+      // Already removed elsewhere: drop the row instead of leaving it to fail again.
+      gone = err instanceof CoachPortalError && err.kind === "assignment_gone";
+      if (!gone) throw err;
+    }
+    setReport((prev) => {
+      if (!prev) return prev;
+      const rows = prev.upcoming_sessions ?? [];
+      return {
+        ...prev,
+        upcoming_sessions:
+          gone || !patch
+            ? rows.filter((row) => row.assignment_id !== assignmentId)
+            : rows.map((row) =>
+                row.assignment_id === assignmentId
+                  ? {
+                      ...row,
+                      date: patch.scheduled_date ?? row.date,
+                      title: patch.title ?? row.title,
+                      notes: patch.notes ?? row.notes,
+                    }
+                  : row,
+              ),
+      };
+    });
+    setToast(portalTx(locale, gone ? "sentGone" : done));
+    await loadReport(loadedDays.current, { silent: true });
+  }
+
+  const handleUpdateSent = (assignmentId: number, patch: AssignmentPatch) =>
+    changeSent(
+      assignmentId,
+      () => client.updateCoachAssignment(athleteId, assignmentId, patch),
+      patch.scheduled_date ? "sentMoved" : "sentEdited",
+      patch,
+    );
+
+  const handleCancelSent = (assignmentId: number) =>
+    changeSent(
+      assignmentId,
+      () => client.cancelCoachAssignment(athleteId, assignmentId),
+      "sentCanceled",
+      null,
+    );
 
   async function handleSaveNote(logId: number, note: string): Promise<CoachNoteResponse> {
     try {
@@ -285,6 +363,25 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
     );
   }
 
+  const canAssign = athlete.consent.plan !== false;
+  const planned = plannedStarts(report);
+  const starts: ComposerStart[] = planned.map(({ kind, session }) => ({
+    key: "plan:" + kind,
+    label: session.title,
+    meta:
+      kind === "today"
+        ? portalTx(locale, "startToday")
+        : portalTx(locale, "startMissed") + " " + formatDay(session.date, locale),
+    title: session.title,
+    exercises: draftsFromPlan(session, unit),
+  }));
+
+  function openAssign(kind: StartKind | null) {
+    setStart((prev) => ({ kind, asked: prev.asked + 1 }));
+    setTab("assign");
+    window.scrollTo({ top: 0 });
+  }
+
   return (
     <>
       <header className="coach-hero coach-hero--athlete">
@@ -309,7 +406,18 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
             id={"tab-" + value}
             aria-selected={tab === value}
             aria-controls="tab-panel"
+            tabIndex={tab === value ? 0 : -1}
             onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const index = TABS.findIndex(([tabValue]) => tabValue === tab);
+              const delta = event.key === "ArrowRight" ? 1 : -1;
+              const next = TABS[(index + delta + TABS.length) % TABS.length]?.[0];
+              if (!next) return;
+              setTab(next);
+              document.getElementById("tab-" + next)?.focus();
+            }}
           >
             {portalTx(locale, label)}
           </button>
@@ -349,7 +457,20 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
       <div id="tab-panel" role="tabpanel" aria-labelledby={"tab-" + tab} className="coach-view">
         {report && tab === "summary" ? (
           <>
-            <FocusCard report={report} onAction={setTab} />
+            <FocusCard
+              report={report}
+              planned={planned}
+              canAssign={canAssign}
+              onAction={(next, kind) => (next === "assign" && kind ? openAssign(kind) : setTab(next))}
+            />
+            <PlannedVsDone
+              report={report}
+              onSaveNote={handleSaveNote}
+              onSendAgain={
+                canAssign && planned.some((row) => row.kind === "missed") ? () => openAssign("missed") : null
+              }
+              onAll={() => setTab("sessions")}
+            />
             <SummaryView report={report} days={days} loading={reportLoading} onDays={handleDays}>
             <section className="coach-unlink">
               <h3>{portalTx(locale, "manage")}</h3>
@@ -404,7 +525,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
         {/* Stays mounted so a half-written workout survives a look at the summary. */}
         <div hidden={tab !== "assign"} className="coach-view">
           <AssignComposer
-            planAllowed={athlete.consent.plan !== false}
+            key={start.asked}
+            starts={starts}
+            startWith={start.kind ? "plan:" + start.kind : null}
+            scheduledTitle={(date) => scheduledOn(report, date)}
+            planAllowed={canAssign}
             busy={busy}
             onAssign={handleAssign}
             templates={report?.session_templates}
@@ -412,7 +537,11 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
             defaultDate={nextSessionDate(report)}
             knownLifts={(report?.lifts ?? []).map((lift) => lift.name)}
           />
-          <UpcomingList report={report} />
+          <UpcomingWorkouts
+            report={report}
+            onUpdate={canAssign ? handleUpdateSent : undefined}
+            onCancel={canAssign ? handleCancelSent : undefined}
+          />
         </div>
       </div>
       <CoachToast message={toast} />
@@ -420,7 +549,15 @@ function AthleteDetail({ athleteId }: { athleteId: number }) {
   );
 }
 
-export function CoachAthletePage({ athleteId }: { athleteId: string }) {
+export function CoachAthletePage({
+  athleteId,
+  tab = "summary",
+  start = null,
+}: {
+  athleteId: string;
+  tab?: Tab;
+  start?: StartKind | null;
+}) {
   const locale = useLocale();
   const router = useRouter();
   const token = useCoachToken();
@@ -442,18 +579,23 @@ export function CoachAthletePage({ athleteId }: { athleteId: string }) {
     <main className="relative z-10 flex min-h-dvh flex-col">
       <SiteTopbar
         portal
+        lead={
+          <Link href="/coach" className="btn btn--ghost coach-signout">
+            ← {portalTx(locale, "backRoster")}
+          </Link>
+        }
         end={
           <>
-            <Link href="/coach" className="btn btn--ghost coach-signout">
-              ← {portalTx(locale, "backRoster")}
-            </Link>
+            <button type="button" className="btn btn--ghost coach-signout" onClick={signOutCoach}>
+              {portalTx(locale, "signOut")}
+            </button>
             <UnitToggle />
           </>
         }
       />
       <div className="coach-shell">
         {gate === "allow" && token ? (
-          <AthleteDetail key={`${token}:${id}`} athleteId={id} />
+          <AthleteDetail key={`${token}:${id}`} athleteId={id} firstTab={tab} firstStart={start} />
         ) : (
           <div className="coach-boot">
             <div className="loading-core" />

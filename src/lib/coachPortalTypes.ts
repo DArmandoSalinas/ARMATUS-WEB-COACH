@@ -88,6 +88,8 @@ export type LinkedAthlete = {
   /** Days trained in the last week, as YYYY-MM-DD. */
   trained_days?: string[] | null;
   planned_per_week?: number | null;
+  /** Days that already have a workout scheduled, as YYYY-MM-DD. Older servers omit it. */
+  upcoming_dates?: string[];
   athlete_id: number;
   name: string | null;
   goal: string | null;
@@ -348,6 +350,21 @@ export type AssignPlanResponse = {
   scheduled_date?: string;
   title?: string;
   notes: string;
+};
+
+/** One athlete's workout inside a batch: the same body as assign-plan, plus who it is for. */
+export type AssignBatchItem = AssignWorkoutPayload & { athlete_id: number };
+
+export type AssignBatchResult = {
+  athlete_id: number;
+  /** "unconfirmed": the server answered, but said nothing clear about this athlete. */
+  state: "sent" | "done" | "failed" | "unconfirmed";
+};
+
+export type AssignmentPatch = {
+  scheduled_date?: string;
+  title?: string;
+  notes?: string;
 };
 
 export type UnlinkResponse = {

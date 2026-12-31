@@ -8,26 +8,57 @@ type Mode = "signin" | "register";
 
 const SUPPORT_MAIL = "mailto:masdas.aipro@gmail.com";
 
+export type AuthFormError =
+  | "needName"
+  | "needEmail"
+  | "needPassword"
+  | "needPasswordRegister"
+  | "needTerms";
+
+/** The first thing to fix before the form may be sent, or null when it is ready. */
+export function authFormError(form: {
+  mode: Mode;
+  name: string;
+  email: string;
+  password: string;
+  accepted: boolean;
+}): AuthFormError | null {
+  const registering = form.mode === "register";
+  if (registering && !form.name.trim()) return "needName";
+  if (!form.email.trim()) return "needEmail";
+  if (!form.password) return "needPassword";
+  if (
+    registering &&
+    (form.password.length < 10 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
+  ) {
+    return "needPasswordRegister";
+  }
+  if (registering && !form.accepted) return "needTerms";
+  return null;
+}
+
 export function CoachAuthForm({
   busy,
   error,
   onSubmit,
   onClearError,
+  startMode = "signin",
 }: {
+  /** The landing buttons remount the form in the mode they name. */
+  startMode?: Mode;
   busy: boolean;
   error: string | null;
   onSubmit: (mode: Mode, email: string, password: string, name: string) => Promise<void>;
   onClearError?: () => void;
 }) {
   const locale = useLocale();
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(startMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [forgot, setForgot] = useState(false);
-  const [localError, setLocalError] = useState<
-    "needName" | "needEmail" | "needPassword" | "needPasswordRegister" | null
-  >(null);
+  const [accepted, setAccepted] = useState(false);
+  const [localError, setLocalError] = useState<AuthFormError | null>(null);
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -38,34 +69,25 @@ export function CoachAuthForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const trimmedEmail = email.trim();
-    if (mode === "register" && !name.trim()) {
-      setLocalError("needName");
-      return;
-    }
-    if (!trimmedEmail) {
-      setLocalError("needEmail");
-      return;
-    }
-    if (!password) {
-      setLocalError("needPassword");
-      return;
-    }
-    if (mode === "register" && password.length < 10) {
-      setLocalError("needPasswordRegister");
-      return;
-    }
-    setLocalError(null);
-    await onSubmit(mode, trimmedEmail, password, name.trim());
+    const problem = authFormError({ mode, name, email, password, accepted });
+    setLocalError(problem);
+    if (problem) return;
+    await onSubmit(mode, email.trim(), password, name.trim());
   }
 
-  const shownError = localError ? portalTx(locale, localError) : error;
+  const termsError = localError === "needTerms";
+  // The terms error sits beside its checkbox instead of here.
+  const shownError = termsError ? null : localError ? portalTx(locale, localError) : error;
 
   return (
-    <section className="coach-auth panel">
+    <section className="coach-auth panel" id="coach-auth">
       <p className="field-kicker">{portalTx(locale, "portal")}</p>
-      <h2 className="coach-auth__title">{portalTx(locale, "portalTitle")}</h2>
-      <p className="coach-auth__lead">{portalTx(locale, "portalLead")}</p>
+      <h2 className="coach-auth__title">
+        {portalTx(locale, mode === "register" && !forgot ? "portalTitleRegister" : "portalTitle")}
+      </h2>
+      <p className="coach-auth__lead">
+        {portalTx(locale, mode === "register" && !forgot ? "portalLeadRegister" : "portalLead")}
+      </p>
 
       {forgot ? null : (
         <div className="coach-auth__tabs" role="tablist">
@@ -151,33 +173,58 @@ export function CoachAuthForm({
               {portalTx(locale, "forgotPassword")}
             </button>
           )}
+          {mode === "register" ? (
+            <div className="coach-legal-accept">
+              <label>
+                <input
+                  type="checkbox"
+                  required
+                  checked={accepted}
+                  aria-invalid={termsError ? true : undefined}
+                  aria-describedby={termsError ? "coach-terms-error" : undefined}
+                  onChange={(e) => {
+                    setAccepted(e.target.checked);
+                    if (termsError) setLocalError(null);
+                  }}
+                />
+                <span>
+                  {portalTx(locale, "legalAcceptBefore")}{" "}
+                  <a
+                    href={`https://www.armatus.app/legal/terms?lang=${locale === "en" ? "en" : "es"}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {portalTx(locale, "legalAcceptTerms")}
+                  </a>{" "}
+                  {portalTx(locale, "legalAcceptAnd")}{" "}
+                  <a
+                    href={`https://www.armatus.app/legal/privacy?lang=${locale === "en" ? "en" : "es"}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {portalTx(locale, "legalAcceptPrivacy")}
+                  </a>
+                  .
+                </span>
+              </label>
+              {termsError ? (
+                <div id="coach-terms-error" className="alert-error" role="alert">
+                  {portalTx(locale, "needTerms")}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {shownError ? <div className="alert-error" role="alert">{shownError}</div> : null}
+          {mode === "register" && error && /already registered|ya está registrado/i.test(error) ? (
+            <button type="button" className="coach-link-btn" onClick={() => switchMode("signin")}>
+              {portalTx(locale, "signInInstead")}
+            </button>
+          ) : null}
           <button type="submit" className="btn btn--primary" disabled={busy}>
             {busy
               ? portalTx(locale, mode === "register" ? "registering" : "signingIn")
               : portalTx(locale, mode === "register" ? "register" : "signIn")}
           </button>
-          {mode === "register" ? (
-            <p className="coach-legal-accept">
-              {portalTx(locale, "legalAcceptBefore")}{" "}
-              <a
-                href={`https://www.armatus.app/legal/terms?lang=${locale === "en" ? "en" : "es"}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {portalTx(locale, "legalAcceptTerms")}
-              </a>{" "}
-              {portalTx(locale, "legalAcceptAnd")}{" "}
-              <a
-                href={`https://www.armatus.app/legal/privacy?lang=${locale === "en" ? "en" : "es"}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {portalTx(locale, "legalAcceptPrivacy")}
-              </a>
-              .
-            </p>
-          ) : null}
         </form>
       )}
     </section>

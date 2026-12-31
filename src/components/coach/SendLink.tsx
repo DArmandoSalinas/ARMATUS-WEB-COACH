@@ -46,7 +46,7 @@ export function SendLink({ value, message, multiline = false }: {
   return (
     <div className="coach-send">
       <div className="coach-field">
-        {multiline ? <textarea className="coach-send__message" rows={7} {...shared} /> : <input {...shared} />}
+        {multiline ? <textarea className="coach-send__message" rows={5} {...shared} /> : <input {...shared} />}
       </div>
       <div className="coach-send__row">
         <button type="button" className="btn btn--soft" onClick={copy} aria-live="polite">

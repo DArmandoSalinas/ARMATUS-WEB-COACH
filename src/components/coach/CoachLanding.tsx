@@ -2,16 +2,22 @@
 
 import { useLocale } from "@/components/LocaleToggle";
 import { portalTx } from "@/lib/coachPortalCopy";
+import { ExampleResult } from "./FirstSteps";
 
 const HIGHLIGHTS = [
-  ["highlightCode", "highlightCodeBody"],
   ["highlightTriage", "highlightTriageBody"],
+  ["highlightCode", "highlightCodeBody"],
   ["highlightShare", "highlightShareBody"],
-  ["highlightFree", "highlightFreeBody"],
+] as const;
+
+const WHO = [
+  ["previewName1", "previewWhy1", "actLighterShort"],
+  ["previewName2", "previewWhy2", "actSend"],
+  ["previewName3", "previewWhy3", "actAgainShort"],
 ] as const;
 
 /** Product value beside the sign-in card: what Coach Studio is, before an account. */
-export function CoachLanding() {
+export function CoachLanding({ onStart }: { onStart?: (mode: "signin" | "register") => void }) {
   const locale = useLocale();
   return (
     <section className="coach-landing" aria-labelledby="coach-landing-title">
@@ -20,27 +26,37 @@ export function CoachLanding() {
         {portalTx(locale, "landingTitle")}
       </h1>
       <p className="coach-landing__lead">{portalTx(locale, "landingLead")}</p>
-      <p className="coach-landing__free">{portalTx(locale, "landingFree")}</p>
+      <div className="coach-landing__cta">
+        <button type="button" className="btn btn--primary" onClick={() => onStart?.("register")}>
+          {portalTx(locale, "landingCta")}
+        </button>
+        <button type="button" className="coach-link-btn" onClick={() => onStart?.("signin")}>
+          {portalTx(locale, "landingSignIn")}
+        </button>
+      </div>
+      <p className="coach-landing__free">
+        {portalTx(locale, "landingFree")} {portalTx(locale, "addNeeds")}
+      </p>
 
-      <article className="coach-preview" aria-label={portalTx(locale, "previewKicker")}>
+      <article className="coach-preview" aria-label={portalTx(locale, "exampleTag")}>
         <header className="coach-preview__head">
-          <span>{portalTx(locale, "previewKicker")}</span>
-          <strong>{portalTx(locale, "previewSession")}</strong>
+          <h2>{portalTx(locale, "needMany").replace("{n}", "3")}</h2>
+          <span className="example-tag">{portalTx(locale, "exampleTag")}</span>
         </header>
-        <div className="coach-preview__row">
-          <span>{portalTx(locale, "previewLift")}</span>
-          <dl>
-            <div>
-              <dt>{portalTx(locale, "previewPlan")}</dt>
-              <dd className="tabular-nums">{portalTx(locale, "previewPlanLoad")}</dd>
-            </div>
-            <div>
-              <dt>{portalTx(locale, "previewDid")}</dt>
-              <dd className="tabular-nums">{portalTx(locale, "previewDidLoad")}</dd>
-            </div>
-          </dl>
-        </div>
-        <p className="coach-preview__adherence tabular-nums">{portalTx(locale, "previewAdherence")}</p>
+        <ul className="coach-preview__who">
+          {WHO.map(([name, why, act]) => (
+            <li key={name}>
+              <strong>{portalTx(locale, name)}</strong>
+              <span>{portalTx(locale, why)}</span>
+              <em>{portalTx(locale, act)}</em>
+            </li>
+          ))}
+        </ul>
+        <header className="coach-preview__head">
+          <h2>{portalTx(locale, "previewKicker")}</h2>
+          <span>{portalTx(locale, "previewSession")}</span>
+        </header>
+        <ExampleResult />
       </article>
 
       <ul className="coach-landing__highlights">

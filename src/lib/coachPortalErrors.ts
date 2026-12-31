@@ -10,6 +10,8 @@ export type PortalErrorKind =
   | "rate_limit"
   | "plan_consent"
   | "not_linked"
+  | "assignment_gone"
+  | "conflict"
   | "validation"
   | "unavailable"
   | "network"
@@ -61,11 +63,17 @@ export function classifyPortalError(
     return path.includes("/auth/") ? "credentials" : "auth";
   }
   if (status === 429) return "rate_limit";
-  if (status === 409) return "already_linked";
+  const batch = path.includes("/assign-batch");
+  const assignment = path.includes("/assignments/");
+  if (status === 409) return batch || assignment ? "conflict" : "already_linked";
   if (status === 403) {
-    return path.includes("/assign-plan") ? "plan_consent" : "unavailable";
+    return path.includes("/assign-plan") || batch || assignment ? "plan_consent" : "unavailable";
   }
   if (status === 404 || status === 405) {
+    if (assignment) {
+      // A bare "Not Found" is a route the server does not have, not a missing workout.
+      return status === 405 || !text || text === "not found" ? "unavailable" : "assignment_gone";
+    }
     if (path.includes("/link")) return "invalid_code";
     if (path.includes("/logs/") && path.includes("/note")) return "unavailable";
     if (path.includes("/athletes/")) return "not_linked";
@@ -85,14 +93,16 @@ export function classifyPortalError(
 const MESSAGES: Record<Locale, Record<PortalErrorKind, string>> = {
   es: {
     auth: "La sesión expiró. Vuelve a entrar.",
-    credentials: "Email o contraseña incorrectos.",
-    register: "No se pudo crear la cuenta. Revisa el email y usa al menos 10 caracteres, con letra y número.",
+    credentials: "Correo o contraseña incorrectos.",
+    register: "No se pudo crear la cuenta. Revisa el correo y usa al menos 10 caracteres, con letra y número.",
     self_link: "No puedes vincular tu propio código de invitación.",
     invalid_code: "Ese código no es válido o ya expiró. Pide al atleta uno nuevo.",
     already_linked: "Este atleta ya está vinculado a un coach. Debe desconectarse primero.",
     rate_limit: "Demasiados intentos. Espera un momento y vuelve a probar.",
     plan_consent: "El atleta no compartió el plan. No se puede asignar un entrenamiento.",
     not_linked: "Ese atleta no está vinculado a tu cuenta.",
+    assignment_gone: "Ese entreno ya no está programado.",
+    conflict: "Esto cambió mientras tanto, o tu atleta ya lo entrenó. Recarga la página y revísalo antes de intentar de nuevo.",
     validation: "Revisa los datos e inténtalo de nuevo.",
     unavailable: "El portal de coaches no está disponible ahora. Inténtalo en un momento.",
     network: "No hay conexión con ARMATUS. Revisa la red e inténtalo de nuevo.",
@@ -108,6 +118,8 @@ const MESSAGES: Record<Locale, Record<PortalErrorKind, string>> = {
     rate_limit: "Too many attempts. Wait a moment and try again.",
     plan_consent: "The athlete has not shared plan access. A workout cannot be assigned.",
     not_linked: "That athlete is not linked to your account.",
+    assignment_gone: "That workout is no longer scheduled.",
+    conflict: "This changed in the meantime, or your athlete already trained it. Reload the page and check it before trying again.",
     validation: "Check the details and try again.",
     unavailable: "The coach portal is unavailable right now. Try again shortly.",
     network: "Could not reach ARMATUS. Check the connection and try again.",
@@ -140,7 +152,7 @@ export function portalErrorMessage(
       if (detail.includes("already registered")) {
         return locale === "en"
           ? "That email is already registered. Sign in instead."
-          : "Ese email ya está registrado. Entra con tu cuenta.";
+          : "Ese correo ya está registrado. Entra con tu cuenta.";
       }
     }
     return MESSAGES[locale][error.kind];
