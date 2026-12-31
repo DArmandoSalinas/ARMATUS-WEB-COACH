@@ -230,6 +230,7 @@ export function AssignComposer({
   );
   const [typedIn, setTypedIn] = useState<WeightUnit>(unit);
   const [sending, setSending] = useState(false);
+  const [justSent, setJustSent] = useState(false);
   const locked = busy || sending;
   if (typedIn !== unit) {
     // The coach switched units with loads already typed.
@@ -242,6 +243,7 @@ export function AssignComposer({
 
   function pickTemplate(template: SessionTemplate | null) {
     setHint(null);
+    setJustSent(false);
     setSource(template ? "past:" + template.title : "blank");
     setTitle(template?.title ?? "");
     setExercises(template ? exercisesFromTemplate(template, unit) : emptyWorkoutExercises());
@@ -249,6 +251,7 @@ export function AssignComposer({
 
   function pickStart(key: string, name: string, rows: WorkoutExerciseDraft[]) {
     setHint(null);
+    setJustSent(false);
     setSource(key);
     setTitle(name);
     setExercises(rows);
@@ -262,6 +265,7 @@ export function AssignComposer({
 
   function patchDay(index: number, partial: Partial<WeekDayDraft>) {
     setHint(null);
+    setJustSent(false);
     setDays((prev) =>
       prev.map((row, i) => (i === index ? { ...row, ...partial } : row)),
     );
@@ -306,6 +310,8 @@ export function AssignComposer({
           setExercises(emptyWorkoutExercises());
           setSource("blank");
         }
+        // After the form resets: picking a template clears the last confirmation.
+        setJustSent(true);
       }
     } finally {
       setSending(false);
@@ -334,6 +340,7 @@ export function AssignComposer({
         buildWeeklyPlanPayload({ title: weekTitle, notes: weekNotes, days, locale, unit }),
       );
       if (sent) {
+        setJustSent(true);
         setWeekTitle("");
         setWeekNotes("");
         if (weekTemplate) {
@@ -367,6 +374,7 @@ export function AssignComposer({
       onClick={() => {
         setMode(value);
         setHint(null);
+        setJustSent(false);
       }}
     >
       {label}
@@ -448,7 +456,10 @@ export function AssignComposer({
                 value={title}
                 maxLength={120}
                 placeholder={portalTx(locale, "titlePh")}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setJustSent(false);
+                  setTitle(e.target.value);
+                }}
               />
             </label>
             <DateField value={date} onChange={setDate} />
@@ -469,7 +480,15 @@ export function AssignComposer({
             </div>
           ) : null}
 
-          <ExerciseRows rows={exercises} onChange={setExercises} unit={unit} keepOne />
+          <ExerciseRows
+            rows={exercises}
+            onChange={(rows) => {
+              setJustSent(false);
+              setExercises(rows);
+            }}
+            unit={unit}
+            keepOne
+          />
 
           <label className="coach-field">
             <span>{portalTx(locale, "assignmentNote")}</span>
@@ -484,6 +503,7 @@ export function AssignComposer({
           </label>
 
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWorkout")}
           </button>
@@ -560,6 +580,7 @@ export function AssignComposer({
             />
           </label>
           {hint ? <div className="alert-error" role="alert">{hint}</div> : null}
+          {justSent ? <p className="coach-help" role="status">{portalTx(locale, "assignedOk")}</p> : null}
           <button type="submit" className="btn btn--primary coach-submit" disabled={locked}>
             {locked ? portalTx(locale, "sending") : portalTx(locale, "sendWeek")}
           </button>

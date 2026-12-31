@@ -95,7 +95,7 @@ export function StatusPill({ athlete }: { athlete: Pick<LinkedAthlete, "status" 
 function RosterRow({ athlete }: { athlete: LinkedAthlete }) {
   const locale = useLocale();
   const unit = useUnit();
-  const [main, ...rest] = signalViews(athlete.signals, locale, unit);
+  const [main, ...rest] = signalViews(athlete.signals, locale, unit, athlete.consent);
   const action = rosterAction(athlete);
   const name =
     athlete.name?.trim() || portalTx(locale, "unnamedAthlete") + " " + athlete.athlete_id;

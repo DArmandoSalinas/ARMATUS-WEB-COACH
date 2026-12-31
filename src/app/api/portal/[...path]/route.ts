@@ -58,4 +58,5 @@ async function proxy(req: Request, ctx: Ctx) {
 
 export const GET = proxy;
 export const POST = proxy;
+export const PATCH = proxy;
 export const DELETE = proxy;

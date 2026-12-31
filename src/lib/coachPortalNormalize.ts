@@ -121,6 +121,9 @@ export function normalizeLinkedAthlete(raw: unknown): LinkedAthlete | null {
       ? row.trained_days.map((day) => String(day).slice(0, 10)).filter(Boolean)
       : null,
     planned_per_week: asInt(row.planned_per_week),
+    upcoming_dates: Array.isArray(row.upcoming_dates)
+      ? asStringList(row.upcoming_dates).map((day) => day.slice(0, 10))
+      : undefined,
     adherence_7d_pct: asNumber(row.adherence_7d_pct),
     sessions_7d: asInt(row.sessions_7d),
     last_workout:

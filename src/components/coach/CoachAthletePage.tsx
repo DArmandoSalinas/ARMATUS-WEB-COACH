@@ -24,6 +24,7 @@ import { createRequestGate } from "@/lib/coachPortalRequest";
 import { formatAthleteGoal } from "@/lib/coachPortalPhase";
 import { applyCoachNoteToReport } from "@/lib/coachPortalReport";
 import type {
+  AssignmentPatch,
   AssignPlanPayload,
   AthleteReport,
   CoachNoteResponse,
@@ -36,7 +37,8 @@ import { formatDay } from "@/lib/coachPortalDates";
 import { draftsFromPlan, plannedStarts, scheduledOn, type PlannedStart } from "@/lib/coachStarts";
 import { AssignComposer, type ComposerStart } from "./AssignComposer";
 import { FocusCard } from "./AthleteInsight";
-import { SessionsView, SummaryView, UpcomingList } from "./AthleteReportPanel";
+import { SessionsView, SummaryView } from "./AthleteReportPanel";
+import { UpcomingWorkouts } from "./UpcomingWorkouts";
 import { StatusPill } from "./AthleteRoster";
 import { PlannedVsDone } from "./PlannedVsDone";
 import { ShareReport } from "./ShareReport";
@@ -218,6 +220,62 @@ function AthleteDetail({
     }
   }
 
+  /** Runs one change to a sent workout, shows it at once and reloads the report. */
+  async function changeSent(
+    assignmentId: number,
+    action: () => Promise<void>,
+    done: "sentMoved" | "sentEdited" | "sentCanceled",
+    patch: AssignmentPatch | null,
+  ) {
+    let gone = false;
+    try {
+      await action();
+    } catch (err) {
+      expireIfNeeded(err);
+      // Already removed elsewhere: drop the row instead of leaving it to fail again.
+      gone = err instanceof CoachPortalError && err.kind === "assignment_gone";
+      if (!gone) throw err;
+    }
+    setReport((prev) => {
+      if (!prev) return prev;
+      const rows = prev.upcoming_sessions ?? [];
+      return {
+        ...prev,
+        upcoming_sessions:
+          gone || !patch
+            ? rows.filter((row) => row.assignment_id !== assignmentId)
+            : rows.map((row) =>
+                row.assignment_id === assignmentId
+                  ? {
+                      ...row,
+                      date: patch.scheduled_date ?? row.date,
+                      title: patch.title ?? row.title,
+                      notes: patch.notes ?? row.notes,
+                    }
+                  : row,
+              ),
+      };
+    });
+    setToast(portalTx(locale, gone ? "sentGone" : done));
+    await loadReport(loadedDays.current, { silent: true });
+  }
+
+  const handleUpdateSent = (assignmentId: number, patch: AssignmentPatch) =>
+    changeSent(
+      assignmentId,
+      () => client.updateCoachAssignment(athleteId, assignmentId, patch),
+      patch.scheduled_date ? "sentMoved" : "sentEdited",
+      patch,
+    );
+
+  const handleCancelSent = (assignmentId: number) =>
+    changeSent(
+      assignmentId,
+      () => client.cancelCoachAssignment(athleteId, assignmentId),
+      "sentCanceled",
+      null,
+    );
+
   async function handleSaveNote(logId: number, note: string): Promise<CoachNoteResponse> {
     try {
       const result = await client.saveSessionNote(athleteId, logId, note);
@@ -348,7 +406,18 @@ function AthleteDetail({
             id={"tab-" + value}
             aria-selected={tab === value}
             aria-controls="tab-panel"
+            tabIndex={tab === value ? 0 : -1}
             onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const index = TABS.findIndex(([tabValue]) => tabValue === tab);
+              const delta = event.key === "ArrowRight" ? 1 : -1;
+              const next = TABS[(index + delta + TABS.length) % TABS.length]?.[0];
+              if (!next) return;
+              setTab(next);
+              document.getElementById("tab-" + next)?.focus();
+            }}
           >
             {portalTx(locale, label)}
           </button>
@@ -468,7 +537,11 @@ function AthleteDetail({
             defaultDate={nextSessionDate(report)}
             knownLifts={(report?.lifts ?? []).map((lift) => lift.name)}
           />
-          <UpcomingList report={report} />
+          <UpcomingWorkouts
+            report={report}
+            onUpdate={canAssign ? handleUpdateSent : undefined}
+            onCancel={canAssign ? handleCancelSent : undefined}
+          />
         </div>
       </div>
       <CoachToast message={toast} />

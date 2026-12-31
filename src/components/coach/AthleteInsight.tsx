@@ -25,7 +25,7 @@ export function FocusCard({
 }) {
   const locale = useLocale();
   const unit = useUnit();
-  const views = signalViews(report.signals, locale, unit);
+  const views = signalViews(report.signals, locale, unit, report.consent);
   if (!views.length) return null;
   const today = planned.find((row) => row.kind === "today");
   const missed = planned.find((row) => row.kind === "missed");

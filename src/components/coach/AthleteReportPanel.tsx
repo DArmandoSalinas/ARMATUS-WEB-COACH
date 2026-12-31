@@ -18,7 +18,6 @@ import {
   levelCopyKey,
   readinessLevel,
   normalizePrescribedVsActual,
-  normalizeUpcoming,
   reportHasCheckins,
   sessionLogId,
   sessionSourceCopyKey,
@@ -54,7 +53,7 @@ function levelLabel(raw: string | null | undefined, locale: "es" | "en"): string
   return key ? portalTx(locale, key) : raw?.trim() || "—";
 }
 
-function sessionTitle(title: string, locale: "es" | "en"): string {
+export function sessionTitle(title: string, locale: "es" | "en"): string {
   const key = sessionTitleCopyKey(title);
   return key ? portalTx(locale, key) : title;
 }
@@ -266,7 +265,12 @@ export function SummaryView({
             <>
               <p className="coach-stat__value tabular-nums">
                 {report.adherence.sessions_completed ?? 0}
-                {goal ? <small> {portalTx(locale, "ofGoal").replace("{n}", String(goal))}</small> : null}
+                {goal ? (
+                  <small>
+                    {" "}
+                    {portalTx(locale, "ofGoal").replace("{n}", String(goal)).replace("{d}", String(days))}
+                  </small>
+                ) : null}
               </p>
               <p className="coach-stat__meta tabular-nums">
                 {streak
@@ -498,25 +502,5 @@ export function SessionsView({
         <p className="coach-empty">{portalTx(locale, "noSessions")}</p>
       ) : null}
     </div>
-  );
-}
-
-/** What the coach already sent for the coming days. */
-export function UpcomingList({ report }: { report: AthleteReport | null }) {
-  const locale = useLocale();
-  const rows = normalizeUpcoming(report?.upcoming_sessions);
-  if (!rows.length) return null;
-  return (
-    <article className="coach-block coach-upcoming">
-      <h3>{portalTx(locale, "upcoming")}</h3>
-      <ul className="coach-list">
-        {rows.map((row) => (
-          <li key={[row.assignment_id, row.date].join("-")}>
-            <strong>{sessionTitle(row.title, locale)}</strong>
-            <span className="tabular-nums">{formatDay(row.date, locale)}</span>
-          </li>
-        ))}
-      </ul>
-    </article>
   );
 }

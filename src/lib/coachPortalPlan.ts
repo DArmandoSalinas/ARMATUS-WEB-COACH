@@ -73,7 +73,7 @@ export function canonicalDayFocus(day: WeekDayDraft, locale: Locale = "en"): str
 
 /** Uppercase + strip non-alphanumerics so pasted invite codes still redeem. */
 export function normalizeInviteCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 }
 
 export function inviteCodeReady(raw: string): boolean {

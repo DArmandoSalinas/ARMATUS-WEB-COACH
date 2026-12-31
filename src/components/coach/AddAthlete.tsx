@@ -10,12 +10,17 @@ import { SendLink } from "./SendLink";
 export function AddAthlete({
   first,
   busy,
+  error,
   onLink,
+  onEdit,
 }: {
   /** No athletes yet: this is the whole screen. */
   first: boolean;
   busy: boolean;
+  /** Link failure, shown beside the code field. */
+  error?: string | null;
   onLink: (code: string) => void;
+  onEdit?: () => void;
 }) {
   const locale = useLocale();
   const [code, setCode] = useState("");
@@ -42,7 +47,7 @@ export function AddAthlete({
             }}
           >
             <label className="coach-field">
-              <span className="sr-only">{portalTx(locale, "inviteCode")}</span>
+              <span>{portalTx(locale, "inviteCode")}</span>
               <input
                 className="coach-invite"
                 inputMode="text"
@@ -50,10 +55,21 @@ export function AddAthlete({
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                maxLength={12}
+                maxLength={6}
                 placeholder={portalTx(locale, "invitePh")}
                 value={code}
-                onChange={(e) => setCode(normalizeInviteCode(e.target.value))}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "invite-code-error" : undefined}
+                onPaste={(e) => {
+                  // The browser would cut "K7M-2PQ" at 6 before the dash is removed.
+                  e.preventDefault();
+                  onEdit?.();
+                  setCode(normalizeInviteCode(e.clipboardData.getData("text")));
+                }}
+                onChange={(e) => {
+                  onEdit?.();
+                  setCode(normalizeInviteCode(e.target.value));
+                }}
               />
             </label>
             <button
@@ -63,6 +79,11 @@ export function AddAthlete({
             >
               {portalTx(locale, busy ? "linking" : "linkAthlete")}
             </button>
+            {error ? (
+              <div id="invite-code-error" className="alert-error coach-add-athlete__error" role="alert">
+                {error}
+              </div>
+            ) : null}
           </form>
         </li>
       </ol>

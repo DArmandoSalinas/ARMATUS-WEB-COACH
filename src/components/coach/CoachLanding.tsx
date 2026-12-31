@@ -34,7 +34,9 @@ export function CoachLanding({ onStart }: { onStart?: (mode: "signin" | "registe
           {portalTx(locale, "landingSignIn")}
         </button>
       </div>
-      <p className="coach-landing__free">{portalTx(locale, "landingFree")}</p>
+      <p className="coach-landing__free">
+        {portalTx(locale, "landingFree")} {portalTx(locale, "addNeeds")}
+      </p>
 
       <article className="coach-preview" aria-label={portalTx(locale, "exampleTag")}>
         <header className="coach-preview__head">

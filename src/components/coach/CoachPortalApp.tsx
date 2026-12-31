@@ -49,6 +49,7 @@ function CoachDashboard({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [editingName, setEditingName] = useState(false);
@@ -131,6 +132,7 @@ function CoachDashboard({ token }: { token: string }) {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setLinkError(null);
     try {
       const linked = await client.linkAthlete(code);
       // Straight to the new athlete, where the first workout is written.
@@ -139,7 +141,7 @@ function CoachDashboard({ token }: { token: string }) {
         "/coach/" + linked.athlete_id + (linked.athlete.consent.plan === false ? "" : "?tab=assign"),
       );
     } catch (err) {
-      setError(portalErrorMessage(locale, err));
+      setLinkError(portalErrorMessage(locale, err));
       if (isAuthPortalError(err)) expireCoachSession(portalErrorMessage(locale, err));
     } finally {
       setBusy(false);
@@ -245,7 +247,13 @@ function CoachDashboard({ token }: { token: string }) {
       {athletes.length ? <AthleteRoster athletes={athletes} /> : null}
       {!athletes.length ? (
         <div className="first-day">
-          <AddAthlete first busy={busy} onLink={handleLink} />
+          <AddAthlete
+            first
+            busy={busy}
+            error={linkError}
+            onLink={handleLink}
+            onEdit={() => setLinkError(null)}
+          />
           <aside className="coach-block first-day__example">
             <span className="example-tag">{portalTx(locale, "exampleTag")}</span>
             <h2>{portalTx(locale, "exampleTitle")}</h2>
@@ -254,7 +262,13 @@ function CoachDashboard({ token }: { token: string }) {
           </aside>
         </div>
       ) : adding ? (
-        <AddAthlete first={false} busy={busy} onLink={handleLink} />
+        <AddAthlete
+          first={false}
+          busy={busy}
+          error={linkError}
+          onLink={handleLink}
+          onEdit={() => setLinkError(null)}
+        />
       ) : (
         <button type="button" className="btn btn--soft coach-add" onClick={() => setAdding(true)}>
           + {portalTx(locale, "addAthlete")}

@@ -1,4 +1,4 @@
-import { statusOf } from "./coachSignals";
+import { sharedSignals, statusOf } from "./coachSignals";
 import type { PortalCopyKey } from "./coachPortalCopy";
 import type { CoachSignal, LinkedAthlete } from "./coachPortalTypes";
 
@@ -50,7 +50,7 @@ export type RosterAction = { label: PortalCopyKey; href: string };
 export function rosterAction(athlete: LinkedAthlete): RosterAction {
   const base = "/coach/" + athlete.athlete_id;
   const open: RosterAction = { label: "actOpen", href: base };
-  const signal: CoachSignal | undefined = athlete.signals?.[0];
+  const signal: CoachSignal | undefined = sharedSignals(athlete.signals, athlete.consent)[0];
   const canAssign = athlete.consent.plan !== false;
   const assign = (label: PortalCopyKey, start = ""): RosterAction =>
     canAssign ? { label, href: base + "?tab=assign" + (start ? "&start=" + start : "") } : open;

@@ -4,7 +4,10 @@ import {
   extractApiDetail,
 } from "./coachPortalErrors";
 import { clientDateQuery, normalizeInviteCode } from "./coachPortalPlan";
+import { normalizeBatchResults, type BatchAttempt } from "./coachBatch";
 import type {
+  AssignBatchResult,
+  AssignmentPatch,
   AssignPlanPayload,
   AssignPlanResponse,
   AthleteReport,
@@ -186,6 +189,26 @@ export function createCoachPortalClient(options: CoachPortalClientOptions = {}) 
       return request<AssignPlanResponse>(
         `/api/coach-portal/athletes/${athleteId}/assign-plan?${clientDateQuery()}`,
         { method: "POST", body: JSON.stringify(payload) },
+      );
+    },
+    /** Sends to several athletes at once. Repeating the same attempt never duplicates a workout. */
+    async assignCoachWorkoutsBatch(attempt: BatchAttempt): Promise<AssignBatchResult[]> {
+      const answer = await request<unknown>(`/api/coach-portal/assign-batch?${clientDateQuery()}`, {
+        method: "POST",
+        body: JSON.stringify({ idempotency_key: attempt.key, items: attempt.items }),
+      });
+      return normalizeBatchResults(answer, attempt.items);
+    },
+    async updateCoachAssignment(athleteId: number, assignmentId: number, patch: AssignmentPatch) {
+      await request<unknown>(
+        `/api/coach-portal/athletes/${athleteId}/assignments/${assignmentId}?${clientDateQuery()}`,
+        { method: "PATCH", body: JSON.stringify(patch), allowEmpty: true },
+      );
+    },
+    async cancelCoachAssignment(athleteId: number, assignmentId: number) {
+      await request<unknown>(
+        `/api/coach-portal/athletes/${athleteId}/assignments/${assignmentId}?${clientDateQuery()}`,
+        { method: "DELETE", allowEmpty: true },
       );
     },
     async shareReport(athleteId: number, days: ReportWindow) {

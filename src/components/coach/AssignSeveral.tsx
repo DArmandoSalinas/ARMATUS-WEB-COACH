@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/LocaleToggle";
 import { SiteTopbar } from "@/components/SiteTopbar";
+import { batchAttempt, type BatchAttempt } from "@/lib/coachBatch";
 import { portalTx } from "@/lib/coachPortalCopy";
 import { formatDay } from "@/lib/coachPortalDates";
 import { isAbortPortalError, isAuthPortalError, portalErrorMessage } from "@/lib/coachPortalErrors";
@@ -18,19 +19,20 @@ import {
 } from "@/lib/coachPortalPlan";
 import { matchesSearch } from "@/lib/coachRoster";
 import { expireCoachSession, signOutCoach } from "@/lib/coachPortalSession";
-import { byPriority, signalView, signalViews } from "@/lib/coachSignals";
+import { byPriority, signalViews } from "@/lib/coachSignals";
 import { copySource, scheduledOn, suggestLoad } from "@/lib/coachStarts";
 import type { AthleteReport, LinkedAthlete, WorkoutExerciseDraft } from "@/lib/coachPortalTypes";
 import { readSaved, saveWorkout, serverSaved, subscribeSaved } from "@/lib/savedWorkouts";
 import { asUnit, loadLabel, sharedUnit, suggestUnit, type WeightUnit } from "@/lib/weightUnit";
 import { DateField, ExerciseRows } from "./AssignComposer";
+import { weekLine } from "./AthleteRoster";
 import { UnitToggle, useUnit } from "./UnitToggle";
 import { useCoachPortalClient, useCoachSessionReady, useCoachToken } from "./useCoachPortal";
 
 /** Reports asked for at the same time while the weights are looked up. */
 const PARALLEL = 4;
 
-type Result = { state: "waiting" | "sending" | "sent" | "done" | "failed"; message?: string };
+type Result = { state: "sending" | "sent" | "done" | "failed"; message?: string };
 type Line = {
   athlete: LinkedAthlete;
   report: AthleteReport | null;
@@ -51,6 +53,7 @@ function Several({ ids }: { ids: number[] }) {
   const saved = useSyncExternalStore(subscribeSaved, readSaved, serverSaved);
   const reports = useRef(new Map<number, AthleteReport>());
   const sendLock = useRef(false);
+  const sendAttempt = useRef<BatchAttempt | null>(null);
   /** True once the form has its starting workout, or the coach began their own. */
   const opened = useRef(false);
 
@@ -259,30 +262,83 @@ function Several({ ids }: { ids: number[] }) {
     );
   }
 
-  /** The API assigns to one athlete per call, so this goes one by one and keeps each answer. */
-  async function send(targets: Line[]) {
+  /**
+   * One request for everyone. A retry repeats the very same body under the same key,
+   * so whoever already has the workout does not get it again.
+   */
+  async function send(targets: Line[], retry = false) {
     if (sendLock.current) return;
     sendLock.current = true;
+    const current =
+      retry && sendAttempt.current
+        ? sendAttempt.current
+        : batchAttempt(
+            sendAttempt.current,
+            targets.map((line) => ({
+              ...buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises: line.rows }),
+              athlete_id: line.athlete.athlete_id,
+            })),
+          );
+    sendAttempt.current = current;
     setSending(true);
-    const mark = (id: number, result: Result) => setResults((prev) => ({ ...prev, [id]: result }));
-    for (const line of targets) mark(line.athlete.athlete_id, { state: "waiting" });
-    for (const line of targets) {
-      const id = line.athlete.athlete_id;
-      mark(id, { state: "sending" });
-      try {
-        const sent = await client.assignPlan(
-          id,
-          buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises: line.rows }),
-        );
-        mark(id, { state: sent.already_done ? "done" : "sent" });
-      } catch (err) {
-        mark(id, { state: "failed", message: portalErrorMessage(locale, err) });
-        if (leaveIfSignedOut(err)) break;
-      }
+    /** Marks everyone still without the workout; a confirmed send is never taken back. */
+    const mark = (resultOf: (id: number) => Result) =>
+      setResults((prev) => {
+        const next = { ...prev };
+        for (const { athlete_id: id } of current.items) {
+          if (prev[id]?.state !== "sent" && prev[id]?.state !== "done") next[id] = resultOf(id);
+        }
+        return next;
+      });
+    mark(() => ({ state: "sending" }));
+    try {
+      const answers = new Map(
+        (await client.assignCoachWorkoutsBatch(current)).map((row) => [row.athlete_id, row.state]),
+      );
+      mark((id) => {
+        const state = answers.get(id);
+        if (state === "sent" || state === "done") return { state };
+        return {
+          state: "failed",
+          message: portalTx(locale, state === "failed" ? "sendRejected" : "sendUnconfirmed"),
+        };
+      });
+    } catch (err) {
+      const message = portalErrorMessage(locale, err);
+      mark(() => ({ state: "failed", message }));
+      leaveIfSignedOut(err);
+    } finally {
+      sendLock.current = false;
+      setSending(false);
+      window.scrollTo({ top: 0 });
     }
-    sendLock.current = false;
-    setSending(false);
-    window.scrollTo({ top: 0 });
+  }
+
+  /** Back to the form. Sending the same thing again keeps its key; any edit gets a new one. */
+  function backToForm() {
+    setLines(null);
+    setResults({});
+  }
+
+  function startAnother() {
+    const sentTo = new Set(
+      Object.entries(results)
+        .filter(([, result]) => result.state === "sent" || result.state === "done")
+        .map(([id]) => Number(id)),
+    );
+    setAthletes(
+      (prev) =>
+        prev?.map((row) =>
+          sentTo.has(row.athlete_id)
+            ? { ...row, upcoming_dates: [...(row.upcoming_dates ?? []), date] }
+            : row,
+        ) ?? null,
+    );
+    sendAttempt.current = null;
+    // Reports now include what was just sent.
+    reports.current.clear();
+    backToForm();
+    setPicked(new Set());
   }
 
   if (lines) {
@@ -292,7 +348,7 @@ function Several({ ids }: { ids: number[] }) {
     const started = states.some(Boolean);
     const finished = started && !sending;
     const shownTitle = buildWorkoutPayload({ title, notes, unit, scheduled_date: date, exercises }).title;
-    const count = (key: "sentAll" | "sentSome" | "sendingCount", n: number) =>
+    const count = (key: "sentAll" | "sentSome", n: number) =>
       portalTx(locale, key).replace("{n}", String(n)).replace("{m}", String(lines.length));
     return (
       <>
@@ -321,12 +377,16 @@ function Several({ ids }: { ids: number[] }) {
             const result = results[id];
             const unknown = line.rows.filter((row) => !row.last).length;
             const busy = scheduledOn(report, date);
-            const care = (athlete.signals ?? [])
-              .filter((signal) => signal.code === "low_readiness" || signal.code === "injury")
-              .map((signal) => signalView(signal, locale, unit)?.text);
+            const care = signalViews(athlete.signals, locale, unit, athlete.consent)
+              .filter((view) => view.code === "low_readiness" || view.code === "injury")
+              .map((view) => view.text);
             const flags = [
               ...care,
-              busy ? portalTx(locale, "reviewBusyDay").replace("{title}", busy) : null,
+              busy
+                ? portalTx(locale, "reviewBusyDay").replace("{title}", busy)
+                : athlete.upcoming_dates?.includes(date)
+                  ? portalTx(locale, "busyDay")
+                  : null,
               !report
                 ? portalTx(locale, "reviewFailed")
                 : unknown
@@ -378,9 +438,7 @@ function Several({ ids }: { ids: number[] }) {
                         ? portalTx(locale, "sentAlready")
                         : result.state === "failed"
                           ? portalTx(locale, "failedState")
-                          : result.state === "sending"
-                            ? portalTx(locale, "sending")
-                            : "…"}
+                          : portalTx(locale, "sending")}
                   </span>
                 ) : null}
               </li>
@@ -392,7 +450,7 @@ function Several({ ids }: { ids: number[] }) {
           {finished ? (
             <>
               {failed.length ? (
-                <button type="button" className="btn btn--primary" onClick={() => send(failed)}>
+                <button type="button" className="btn btn--primary" onClick={() => send(lines, true)}>
                   {portalTx(locale, "retryFailed").replace("{n}", String(failed.length))}
                 </button>
               ) : (
@@ -400,25 +458,15 @@ function Several({ ids }: { ids: number[] }) {
                   {portalTx(locale, "backRoster")}
                 </Link>
               )}
-              <button
-                type="button"
-                className="btn btn--soft"
-                onClick={() => {
-                  // Reports now include what was just sent.
-                  reports.current.clear();
-                  setLines(null);
-                  setResults({});
-                  setPicked(new Set());
-                }}
-              >
-                {portalTx(locale, "assignAnother")}
+              <button type="button" className="btn btn--soft" onClick={ok ? startAnother : backToForm}>
+                {portalTx(locale, ok ? "assignAnother" : "back")}
               </button>
             </>
           ) : (
             <>
               <button type="button" className="btn btn--primary" disabled={sending} onClick={() => send(lines)}>
                 {sending
-                  ? count("sendingCount", Math.min(ok + failed.length + 1, lines.length))
+                  ? portalTx(locale, "sending")
                   : lines.length === 1
                     ? portalTx(locale, "sendToOne")
                     : portalTx(locale, "sendToMany").replace("{n}", String(lines.length))}
@@ -595,7 +643,8 @@ function Several({ ids }: { ids: number[] }) {
           </label>
           <ul className="several-list">
             {shown.map((row) => {
-              const why = signalViews(row.signals, locale, unit)[0];
+              const why = signalViews(row.signals, locale, unit, row.consent)[0];
+              const busy = canPick(row) && row.upcoming_dates?.includes(date);
               return (
                 <li key={row.athlete_id}>
                   <label className={canPick(row) ? undefined : "is-off"}>
@@ -617,8 +666,9 @@ function Several({ ids }: { ids: number[] }) {
                       <small>
                         {!canPick(row)
                           ? portalTx(locale, "noPlanConsent")
-                          : why?.text ?? portalTx(locale, "statusPrivate")}
+                          : why?.text ?? weekLine(row, locale) ?? portalTx(locale, "statusPrivate")}
                       </small>
+                      {busy ? <small className="several-list__busy">{portalTx(locale, "busyDay")}</small> : null}
                     </span>
                   </label>
                 </li>

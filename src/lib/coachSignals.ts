@@ -129,12 +129,27 @@ export function signalView(signal: CoachSignal, locale: Locale, unit: WeightUnit
   }
 }
 
+type SignalConsent = { readiness?: boolean; injuries?: boolean } | null;
+
+/** Drops what the athlete chose not to share, wherever a signal is about to be used. */
+export function sharedSignals(
+  signals: CoachSignal[] | null | undefined,
+  consent?: SignalConsent,
+): CoachSignal[] {
+  return (signals ?? []).filter((signal) => {
+    if (signal.code === "low_readiness" && consent?.readiness === false) return false;
+    if (signal.code === "injury" && consent?.injuries === false) return false;
+    return true;
+  });
+}
+
 export function signalViews(
   signals: CoachSignal[] | null | undefined,
   locale: Locale,
   unit: WeightUnit = "kg",
+  consent?: SignalConsent,
 ): SignalView[] {
-  return (signals ?? [])
+  return sharedSignals(signals, consent)
     .map((signal) => signalView(signal, locale, unit))
     .filter((view): view is SignalView => view !== null);
 }
