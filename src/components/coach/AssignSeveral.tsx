@@ -20,7 +20,7 @@ import {
 import { matchesSearch } from "@/lib/coachRoster";
 import { expireCoachSession, signOutCoach } from "@/lib/coachPortalSession";
 import { byPriority, signalViews } from "@/lib/coachSignals";
-import { copySource, scheduledOn, suggestLoad } from "@/lib/coachStarts";
+import { copySource, noWeightNote, scheduledOn, suggestLoad } from "@/lib/coachStarts";
 import type { AthleteReport, LinkedAthlete, WorkoutExerciseDraft } from "@/lib/coachPortalTypes";
 import { readSaved, saveWorkout, serverSaved, subscribeSaved } from "@/lib/savedWorkouts";
 import { asUnit, loadLabel, sharedUnit, suggestUnit, type WeightUnit } from "@/lib/weightUnit";
@@ -375,7 +375,6 @@ function Several({ ids }: { ids: number[] }) {
             const { athlete, report } = line;
             const id = athlete.athlete_id;
             const result = results[id];
-            const unknown = line.rows.filter((row) => !row.last).length;
             const busy = scheduledOn(report, date);
             const care = signalViews(athlete.signals, locale, unit, athlete.consent)
               .filter((view) => view.code === "low_readiness" || view.code === "injury")
@@ -387,13 +386,7 @@ function Several({ ids }: { ids: number[] }) {
                 : athlete.upcoming_dates?.includes(date)
                   ? portalTx(locale, "busyDay")
                   : null,
-              !report
-                ? portalTx(locale, "reviewFailed")
-                : unknown
-                  ? portalTx(locale, "reviewNoLift")
-                      .replace("{n}", String(unknown))
-                      .replace("{m}", String(line.rows.length))
-                  : null,
+              report ? noWeightNote(line.rows, locale) : portalTx(locale, "reviewFailed"),
             ].filter(Boolean);
             return (
               <li key={id} className={result ? "is-" + result.state : undefined}>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { matchesFilter, matchesSearch, rosterAction } from "./coachRoster";
-import { copySource, fewerSets, latestSessions, lighterLoads, plannedStarts, repGap, scheduledOn, setCells, suggestLoad } from "./coachStarts";
+import { copySource, fewerSets, latestSessions, lighterLoads, noWeightNote, plannedStarts, repGap, scheduledOn, setCells, suggestLoad } from "./coachStarts";
 import { parseSaved } from "./savedWorkouts";
 import type { AthleteReport, CoachSignal, LinkedAthlete, PvaExercise } from "./coachPortalTypes";
 
@@ -120,6 +120,46 @@ describe("starting a workout from the plan", () => {
     ];
     assert.deepEqual(lighterLoads(rows, "kg").map((row) => row.weight), ["85", "10", ""]);
     assert.deepEqual(fewerSets(rows).map((row) => row.sets), [3, 1, 2]);
+  });
+});
+
+describe("exercises without a recent weight", () => {
+  const known = { name: "Squat", sets: 3, reps: "5", weight: "100", last: { weight_kg: 97.5, reps: 5 } };
+  const fresh = (weight = "") => ({ name: "Row", sets: 3, reps: "8", weight });
+  const both = (rows: Parameters<typeof noWeightNote>[0]) => [noWeightNote(rows, "en"), noWeightNote(rows, "es")];
+
+  it("says nothing when every exercise has one, even if the coach clears it", () => {
+    assert.deepEqual(both([known, { ...known, weight: "" }]), [null, null]);
+  });
+
+  it("covers one, all and some of the exercises", () => {
+    assert.deepEqual(both([fresh()]), [
+      "No recent weight for this exercise. They’ll pick a starting weight.",
+      "Sin peso reciente en este ejercicio. El atleta decide con cuánto empezar.",
+    ]);
+    assert.deepEqual(both([fresh(), fresh()]), [
+      "No recent weight for these exercises. They’ll pick a starting weight.",
+      "Sin peso reciente en estos ejercicios. El atleta decide con cuánto empezar.",
+    ]);
+    assert.deepEqual(both([known, fresh(), known]), [
+      "No recent weight for 1 of 3 exercises. They’ll pick a starting weight.",
+      "Sin peso reciente en 1 de 3 ejercicios. El atleta decide con cuánto empezar.",
+    ]);
+  });
+
+  it("does not say the athlete picks a weight the coach already typed", () => {
+    assert.deepEqual(both([fresh("40")]), [
+      "No recent weight for this exercise. They’ll get the weight you entered.",
+      "Sin peso reciente en este ejercicio. Recibirá el peso que pusiste.",
+    ]);
+    assert.deepEqual(both([known, fresh("22,5"), fresh()]), [
+      "No recent weight for 2 of 3 exercises. They’ll pick any you leave blank.",
+      "Sin peso reciente en 2 de 3 ejercicios. El atleta decide los que dejes vacíos.",
+    ]);
+  });
+
+  it("treats a zero as blank, which is how it is sent", () => {
+    assert.match(noWeightNote([fresh("0")], "en") ?? "", /They’ll pick a starting weight/);
   });
 });
 

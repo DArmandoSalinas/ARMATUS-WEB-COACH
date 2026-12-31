@@ -1,7 +1,9 @@
+import { portalTx } from "./coachPortalCopy";
 import { exercisesFromTemplate, parseTargetWeight, todayIsoDate } from "./coachPortalPlan";
 import { normalizePrescribedVsActual, normalizeUpcoming } from "./coachPortalReport";
 import { plainText } from "./coachRoster";
 import { byPriority } from "./coachSignals";
+import type { Locale } from "./i18n";
 import { nextToUnit, toUnit, type WeightUnit } from "./weightUnit";
 import type {
   AthleteReport,
@@ -115,6 +117,24 @@ export function suggestLoad(
     weight: String(nextToUnit(next, lift.last.weight_kg, unit)),
     last: { weight_kg: lift.last.weight_kg, reps: lift.last.reps },
   };
+}
+
+/**
+ * For one athlete: which exercises have no recent weight to go by, and who sets it.
+ * Not "first time": the report covers a few weeks and matches exercises by name.
+ */
+export function noWeightNote(rows: WorkoutExerciseDraft[], locale: Locale): string | null {
+  const fresh = rows.filter((row) => !row.last);
+  if (!fresh.length) return null;
+  // Same reading as the payload: "0" is sent as no weight.
+  const blank = fresh.filter((row) => parseTargetWeight(row.weight) == null).length;
+  const what = fresh.length < rows.length ? "noWeightSome" : rows.length === 1 ? "noWeightOne" : "noWeightAll";
+  const who = !blank ? "noWeightSet" : blank === fresh.length ? "noWeightBlank" : "noWeightMixed";
+  return (
+    portalTx(locale, what).replace("{n}", String(fresh.length)).replace("{m}", String(rows.length)) +
+    " " +
+    portalTx(locale, who)
+  );
 }
 
 export type SetCell = {
